@@ -3,14 +3,23 @@ import {
   PDFDict,
   PDFName,
   PDFHexString,
+  PDFOperator,
+  PDFOperatorNames,
   PDFSignature,
+  type PDFDropdown,
   StandardFonts,
   StandardFontEmbedder,
   TextAlignment,
   degrees,
+  drawImage,
+  drawObject,
+  rotateInPlace,
   rgb,
   type PDFPage,
 } from "pdf-lib";
+import { english, sampleFields, sampleLines, type Copy } from "./sample";
+
+export class PdfInputError extends Error {}
 
 export const kinds = ["Text", "Paragraph", "Checkbox", "Dropdown"] as const;
 export type Kind = (typeof kinds)[number];
@@ -25,6 +34,8 @@ export interface Control extends Rect {
   required: boolean;
   outline: boolean;
   font: number;
+  nameKey?: string;
+  choiceKeys?: string[];
   align?: "left" | "center" | "right";
   limit?: number;
   tooltip?: string;
@@ -65,7 +76,7 @@ export function geometry(page: PDFPage): Geometry {
     Math.min(width, height) < 10 ||
     Math.max(width, height) > 50000
   )
-    throw Error("The page dimensions or rotation are unsupported.");
+    throw new PdfInputError("The page dimensions or rotation are unsupported.");
   return { left, bottom, width, height, rotation };
 }
 export function display(g: Geometry) {
@@ -141,31 +152,38 @@ export function options(field: Control) {
 const winAnsi = StandardFontEmbedder.for(
   "Helvetica" as Parameters<typeof StandardFontEmbedder.for>[0],
 ).encoding;
-export function validate(all: Control[], reserved: string[]) {
+export function validate(
+  all: Control[],
+  reserved: string[],
+  displayName: (field: Control) => string = (field) => field.name,
+) {
   const names = new Set(reserved.map((s) => s.split(".")[0]));
+  const labels = new Set(names);
   for (const f of all) {
     const name = f.name.trim();
+    const label = displayName(f).trim();
     if (!name || /[.\n\r]/.test(name))
       return "Give each field a name without periods or line breaks.";
-    if (names.has(name))
-      return "“" + name + "” is already in the document. Choose a unique name.";
+    if (names.has(name) || labels.has(label))
+      return "“" + label + "” is already in the document. Choose a unique name.";
     names.add(name);
+    labels.add(label);
     if (
       f.limit !== undefined &&
       (!Number.isInteger(f.limit) || f.limit < 1 || f.limit > 32767)
     )
       return "Enter a character limit from 1 to 32767.";
     if (f.limit && f.value.length > f.limit)
-      return "The initial text exceeds the character limit for “" + name + "”.";
+      return "The initial text exceeds the character limit for “" + label + "”.";
     if (f.kind === "Dropdown" && !options(f).length)
-      return "Add at least one choice to “" + name + "”.";
+      return "Add at least one choice to “" + label + "”.";
     const text = f.kind === "Dropdown" ? options(f).join("") : f.value;
     for (const char of text) {
       if (f.kind === "Paragraph" && (char === "\n" || char === "\r")) continue;
       if (!winAnsi.canEncodeUnicodeCodePoint(char.codePointAt(0)!))
         return (
           "Use Western European characters in the initial value or choices for “" +
-          name +
+          label +
           "”."
         );
     }
@@ -224,10 +242,12 @@ export function newControl(
     kind,
     ...box,
     name: unique(kind, fields, taken),
+    nameKey: kind,
     required: false,
     outline: true,
     value: "",
     choices: "First option\nSecond option",
+    choiceKeys: kind === "Dropdown" ? ["First option", "Second option"] : undefined,
     font: 11,
   };
 }
@@ -237,18 +257,18 @@ export async function inspect(bytes: Uint8Array) {
   try {
     doc = await PDFDocument.load(bytes, { updateMetadata: false });
   } catch {
-    throw Error(
+    throw new PdfInputError(
       "Could not open this PDF. Choose an intact, unencrypted document.",
     );
   }
   if (doc.getPageCount() > 300 || doc.getPageCount() < 1)
-    throw Error("Choose a PDF with 1 to 300 pages.");
+    throw new PdfInputError("Choose a PDF with 1 to 300 pages.");
   if (doc.catalog.AcroForm()?.has(PDFName.of("XFA")))
-    throw Error("Dynamic XFA forms are unsupported. Start with a regular PDF.");
+    throw new PdfInputError("Dynamic XFA forms are unsupported. Start with a regular PDF.");
   const form = doc.getForm();
   const existing = form.getFields();
   if (existing.some((f) => f instanceof PDFSignature))
-    throw Error(
+    throw new PdfInputError(
       "This PDF contains signature fields. Use an unsigned copy without signature fields to avoid invalidating a signature.",
     );
   return {
@@ -256,7 +276,68 @@ export async function inspect(bytes: Uint8Array) {
     reserved: existing.map((f) => f.getName()),
   };
 }
-export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
+export interface FieldPresentation {
+  label: string;
+  choices?: Map<string, string>;
+}
+
+// Canvas shapes scripts that Helvetica cannot encode. Only the displayed
+// label is painted. The PDF still has an interactive dropdown and Unicode
+// option strings, with the original export values and reset behavior.
+async function labelImage(
+  doc: PDFDocument, text: string, size: number, width: number,
+  bold: boolean, color: string, copy: Copy,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.lang = copy.lang;
+  const ctx = canvas.getContext("2d")!;
+  const font = (bold ? "bold " : "") + size + "px Arial, sans-serif";
+  ctx.font = font;
+  const measured = Math.max(1, ctx.measureText(text).width);
+  const scale = Math.min(1, width / measured);
+  canvas.width = Math.ceil(4 * measured * scale);
+  canvas.height = Math.ceil(4 * size * scale * 2);
+  ctx.scale(4 * scale, 4 * scale);
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.direction = copy.rtl ? "rtl" : "ltr";
+  ctx.textAlign = "left";
+  ctx.fillText(text, 0, size * 1.35);
+  const image = await doc.embedPng(canvas.toDataURL("image/png"));
+  return { image, width: canvas.width / 4, height: canvas.height / 4 };
+}
+
+async function dropdownAppearance(
+  doc: PDFDocument, field: PDFDropdown, value: string, f: Control,
+  page: PDFPage, copy: Copy,
+) {
+  const widget = field.acroField.getWidgets()[0];
+  const rect = widget.getRectangle();
+  const rotation = geometry(page).rotation as 0 | 90 | 180 | 270;
+  const size = rotation % 180 ? { width: rect.height, height: rect.width } : rect;
+  const label = await labelImage(doc, value, Math.min(f.font, size.height * 0.6),
+    Math.max(1, size.width - 6), false, "#142447", copy);
+  const base = widget.getNormalAppearance();
+  const appearance = doc.context.formXObject([
+    drawObject("Base"),
+    ...rotateInPlace({ ...rect, rotation }),
+    ...drawImage("Label", {
+      x: copy.rtl ? size.width - label.width - 3 : 3,
+      y: (size.height - label.height) / 2,
+      width: label.width, height: label.height,
+      rotate: degrees(0), xSkew: degrees(0), ySkew: degrees(0),
+    }),
+  ], {
+    BBox: [0, 0, rect.width, rect.height],
+    Resources: { XObject: { Base: base, Label: label.image.ref } },
+  });
+  widget.setNormalAppearance(doc.context.register(appearance));
+}
+
+export async function exportPdf(
+  bytes: Uint8Array, fields: Control[],
+  presentation?: Map<number, FieldPresentation>, copy: Copy = english,
+) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const form = doc.getForm();
   const error = validate(
@@ -280,6 +361,7 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
   if (!fonts.has(fontKey)) fonts.set(fontKey, font.ref);
   for (const f of fields) {
     const name = f.name.trim();
+    const labels = presentation?.get(f.id);
     const page = doc.getPage(f.page);
     const opts = {
       ...position(f, geometry(page), f.outline ? 1 : 0),
@@ -295,7 +377,7 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
           : form.createTextField(name);
     field.acroField.dict.set(
       PDFName.of("TU"),
-      PDFHexString.fromText(f.tooltip?.trim() || name),
+      PDFHexString.fromText(f.tooltip?.trim() || labels?.label || name),
     );
     if (f.required) field.enableRequired();
     if (f.readOnly) field.enableReadOnly();
@@ -303,10 +385,11 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
       field.addToPage(page, opts);
       if (f.value === "checked") field.check();
     } else {
+      const translated = labels?.choices?.get(f.value);
       if ("setOptions" in field) {
         const choices = options(f);
         field.setOptions(choices);
-        if (f.value && choices.includes(f.value)) field.select(f.value);
+        if (!translated && f.value && choices.includes(f.value)) field.select(f.value);
       } else {
         if (f.kind === "Paragraph") field.enableMultiline();
         if (f.limit) field.setMaxLength(f.limit);
@@ -322,6 +405,16 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
       field.addToPage(page, { ...opts, font });
       field.setFontSize(f.font);
       field.updateAppearances(font);
+      if ("setOptions" in field && labels?.choices?.size) {
+        field.acroField.setOptions(options(f).map((key) => ({
+          value: PDFHexString.fromText(key),
+          display: PDFHexString.fromText(labels.choices?.get(key) ?? key),
+        })));
+        if (translated) {
+          field.acroField.dict.set(PDFName.of("V"), PDFHexString.fromText(f.value));
+          await dropdownAppearance(doc, field, translated, f, page, copy);
+        }
+      }
     }
     // Readers use DV when resetting a form, separately from its current value.
     const value = field.acroField.dict.get(PDFName.of("V"));
@@ -330,162 +423,53 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
   return doc.save({ updateFieldAppearances: false });
 }
 
-export async function example() {
+export async function example(copy: Copy = english) {
+  const title = copy.word("Workshop registration");
+  const pages = [sampleLines(0, copy), sampleLines(1, copy)];
   const doc = await PDFDocument.create();
-  doc.setTitle("Workshop registration");
+  doc.setTitle(title);
+  doc.setLanguage(copy.lang);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const ink = rgb(0.08, 0.16, 0.29),
-    blue = rgb(0.1, 0.28, 0.7),
-    muted = rgb(0.35, 0.42, 0.53),
-    pale = rgb(0.89, 0.92, 0.99),
-    mint = rgb(0.68, 0.93, 0.83);
-  const controls: Control[] = [];
-  for (let i = 0; i < 2; i++) {
+  for (const [index, lines] of pages.entries()) {
     const p = doc.addPage([612, 792]);
-    function text(
-      v: string,
-      x: number,
-      y: number,
-      size: number,
-      weight = false,
-      color = ink,
-    ) {
-      p.drawText(v, {
-        x,
-        y: 792 - y,
-        font: weight ? bold : regular,
-        size,
-        color,
-      });
-    }
-    function box(
-      x: number,
-      y: number,
-      width: number,
-      height: number,
-      color = pale,
-    ) {
-      p.drawRectangle({ x, y: 792 - y - height, width, height, color });
-    }
-    function add(
-      name: string,
-      kind: Kind,
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      required = false,
-      choices = "",
-    ) {
-      const id = controls.length + 1;
-      controls.push({
-        page: i,
-        id,
-        kind,
-        name,
-        required,
-        choices,
-        value: "",
-        outline: true,
-        font: 12,
-        x: (x / 612) * 100,
-        y: (y / 792) * 100,
-        w: (w / 612) * 100,
-        h: (h / 792) * 100,
-      });
-    }
-    box(0, 0, 612, 166, blue);
+    p.drawRectangle({ x: 0, y: 626, width: 612, height: 166, color: rgb(0.1, 0.28, 0.7) });
     for (let j = 0; j < 7; j++) {
       p.drawCircle({
-        x: 488 + 19 * j,
-        y: 778 - 10 * j,
-        size: 77 - j * 2,
+        x: 488 + 19 * j, y: 778 - 10 * j, size: 77 - j * 2,
         borderWidth: 10,
-        borderColor: j % 2 === 0 ? mint : rgb(0.47, 0.71, 0.98),
+        borderColor: j % 2 === 0 ? rgb(0.68, 0.93, 0.83) : rgb(0.47, 0.71, 0.98),
       });
     }
-    text("N O R T H   /   S T U D I O", 48, 49, 12, true, mint);
-    text(
-      i ? "A little more about you" : "Workshop registration",
-      48,
-      104,
-      32,
-      true,
-      rgb(1, 1, 1),
-    );
-    text(
-      "Creative practice series     /     Autumn edition",
-      48,
-      133,
-      14,
-      false,
-      rgb(0.88, 0.93, 1),
-    );
-    text(
-      i ? "02    Your visit" : "01    Participant details",
-      48,
-      220,
-      20,
-      true,
-    );
-    text(
-      i
-        ? "Let us know how to prepare for your visit."
-        : "Complete both pages and send your saved copy to the organizer.",
-      48,
-      248,
-      13,
-      false,
-      muted,
-    );
-    if (!i) {
-      text("Full name *", 48, 294, 14, true);
-      add("Full name", "Text", 48, 305, 516, 37, true);
-      text("Email address *", 48, 379, 14, true);
-      add("Email address", "Text", 48, 390, 516, 37, true);
-      text("Session *", 48, 464, 14, true);
-      add(
-        "Session",
-        "Dropdown",
-        48,
-        475,
-        247,
-        37,
-        true,
-        "Morning\nAfternoon\nEvening",
-      );
-      text("Company or team", 317, 464, 14, true);
-      add("Company", "Text", 317, 475, 247, 37);
-      box(48, 550, 516, 98, rgb(0.95, 0.97, 1));
-      add("Send workshop news", "Checkbox", 68, 570, 22, 22);
-      text("Keep me informed about future workshops.", 103, 586, 14, true);
-      text(
-        "We will only send occasional workshop announcements.",
-        103,
-        613,
-        12,
-        false,
-        muted,
-      );
-    } else {
-      text("What would you like to learn?", 48, 294, 14, true);
-      add("Learning goals", "Paragraph", 48, 305, 516, 112);
-      text("Access or dietary requests", 48, 459, 14, true);
-      add("Additional requests", "Paragraph", 48, 470, 516, 112);
-      add("Bring laptop", "Checkbox", 48, 622, 21, 21);
-      text("I plan to bring a laptop.", 83, 637, 14, true);
+    if (!index) {
+      p.drawRectangle({ x: 48, y: 144, width: 516, height: 98, color: rgb(0.95, 0.97, 1) });
     }
-    box(48, 706, 516, 1);
-    text(
-      i ? "Thank you for registering." : "* Required fields",
-      48,
-      741,
-      12,
-      false,
-      muted,
-    );
-    text("0" + (i + 1) + "   /   02", 512, 741, 12, true, blue);
+    p.drawRectangle({ x: 48, y: 85, width: 516, height: 1, color: rgb(0.89, 0.92, 0.99) });
+    for (const line of lines) {
+      const { text, x, y, width, color } = line;
+      if (Array.from(text).every((char) => winAnsi.canEncodeUnicodeCodePoint(char.codePointAt(0)!))) {
+        const font = line.bold ? bold : regular;
+        const size = Math.min(line.size, width / font.widthOfTextAtSize(text, 1));
+        const channel = (start: number) => Number.parseInt(color.slice(start, start + 2), 16) / 255;
+        p.drawText(text, {
+          x: line.right ? x + width - font.widthOfTextAtSize(text, size) : x,
+          y: 792 - y, font, size, color: rgb(channel(1), channel(3), channel(5)),
+        });
+      } else {
+        const label = await labelImage(doc, text, line.size, width, line.bold, color, copy);
+        // Provide the Unicode equivalent to readers that support ActualText.
+        const properties = doc.context.obj({ ActualText: PDFHexString.fromText(text) });
+        p.pushOperators(PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [
+          PDFName.of("Span"), properties.toString(),
+        ]));
+        p.drawImage(label.image, {
+          x: line.right ? x + width - label.width : x,
+          y: 792 - y - label.height * 0.325,
+          width: label.width, height: label.height,
+        });
+        p.pushOperators(PDFOperator.of(PDFOperatorNames.EndMarkedContent));
+      }
+    }
   }
-  return { bytes: await doc.save(), fields: controls };
+  return { bytes: await doc.save(), fields: sampleFields() };
 }

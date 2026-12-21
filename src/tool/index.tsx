@@ -1,5 +1,8 @@
 "use client";
-import { localized, useFieldLabel } from "../app/language";
+import { plural, rtl, t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { SampleCanvas } from "./sample-canvas";
+import { fieldLabel, choiceLabel } from "./sample";
 import {
   useState,
   useRef,
@@ -44,6 +47,8 @@ import {
   type Rect,
   type Control,
   type Geometry,
+  type FieldPresentation,
+  PdfInputError,
   type Kind,
 } from "./forms";
 import "./editor.css";
@@ -80,7 +85,7 @@ async function openPdf(bytes: Uint8Array) {
     return await task.promise;
   } catch {
     await task.destroy().catch(() => {});
-    throw Error(
+    throw new PdfInputError(
       "Unable to preview this PDF. Choose an unencrypted PDF with valid pages.",
     );
   }
@@ -126,12 +131,13 @@ function PageCanvas({ doc, page }: { doc: PDFDocumentProxy; page: number }) {
     <>
       <canvas
         ref={ref}
-        aria-label={"Page " + (page + 1)}
+        translate="no"
+        aria-label={t("Page {number}", { number: page + 1 })}
         data-ready={!status}
       />
       {status && (
-        <div className="ff-status" role="status">
-          {status}
+        <div className="ff-status" role="status" translate="no">
+          {t(status)}
         </div>
       )}
     </>
@@ -158,7 +164,7 @@ function Layout({
   preview: PDFDocumentProxy | null;
 }) {
   const parent = useRef<HTMLDivElement>(null);
-  const label = useFieldLabel();
+  const lang = useLocale();
   const drag = useRef<{
     item: Control;
     resize: boolean;
@@ -239,24 +245,29 @@ function Layout({
         style={{ width, aspectRatio: dims.width + "/" + dims.height }}
         ref={parent}
       >
-        <PageCanvas
-          doc={preview ?? project.doc}
-          page={page}
-          key={preview ? "preview" : "edit"}
-        />
+        {project.sample && !preview && lang !== "en" ? (
+          <SampleCanvas page={page} />
+        ) : (
+          <PageCanvas
+            doc={preview ?? project.doc}
+            page={page}
+            key={preview ? "preview" : "edit"}
+          />
+        )}
         {!preview &&
           fields
             .filter((f) => f.page === page)
             .map((item) => {
               const f = ghost?.id === item.id ? ghost : item;
+              const label = fieldLabel(f, t);
               return (
                 <button
                   type="button"
                   className="ff-field"
                   translate="no"
-                  title={f.tooltip || f.name}
+                  title={f.tooltip || label}
                   key={f.id}
-                  aria-label={label("Edit") + " " + f.name}
+                  aria-label={t("Edit {name}", { name: label })}
                   aria-pressed={active === f.id}
                   style={{
                     left: f.x + "%",
@@ -296,7 +307,7 @@ function Layout({
                         <Check />
                       ) : null
                     ) : (
-                      f.value || f.name || f.kind
+                      (f.kind === "Dropdown" ? choiceLabel(f, f.value, t) : f.value) || label || t(f.kind)
                     )}
                   </span>
                   {f.kind === "Dropdown" && <ChevronDown size={15} />}
@@ -309,6 +320,25 @@ function Layout({
       </div>
     </section>
   );
+}
+
+// An edit to one line must not turn the other translated defaults into
+// user data, or translate newly typed choices that happen to be UI words.
+function changeChoices(field: Control, input: string): Partial<Control> {
+  const lines = input.split("\n");
+  const defaults = new Map<string, string>();
+  for (const key of field.choiceKeys ?? []) {
+    const label = t(key);
+    if (lines.includes(label) && (label === key || !lines.includes(key))) {
+      defaults.set(label, key);
+    }
+  }
+  const choices = lines.map((line) => defaults.get(line) ?? line).join("\n");
+  return {
+    choices,
+    choiceKeys: [...defaults.values()],
+    value: options({ ...field, choices }).includes(field.value) ? field.value : "",
+  };
 }
 
 function Inspector({
@@ -340,8 +370,8 @@ function Inspector({
           className="field"
           maxLength={90}
           placeholder="Unique field name"
-          value={f.name}
-          onChange={(e) => update({ name: e.target.value })}
+          value={fieldLabel(f, t)}
+          onChange={(e) => update({ name: e.target.value, nameKey: undefined })}
         />
       </Field>
       {f.kind === "Checkbox" ? (
@@ -363,14 +393,10 @@ function Inspector({
                 <textarea
                   rows={3}
                   maxLength={2500}
-                  value={f.choices}
+                  value={f.choices.split("\n").map((key) => choiceLabel(f, key, t)).join("\n")}
                   translate="no"
                   className="field"
-                  onChange={(e) => {
-                    const choices = e.target.value;
-                    const keep = options({ ...f, choices }).includes(f.value);
-                    update({ choices, value: keep ? f.value : "" });
-                  }}
+                  onChange={(e) => update(changeChoices(f, e.target.value))}
                 />
               </Field>
               <Field label="Initial choice">
@@ -382,7 +408,7 @@ function Inspector({
                   <option value="">None</option>
                   {options(f).map((o) => (
                     <option key={o} value={o} translate="no">
-                      {o}
+                      {choiceLabel(f, o, t)}
                     </option>
                   ))}
                 </select>
@@ -412,7 +438,7 @@ function Inspector({
           )}
           <label className="bench-field">
             <span className="row bench-space">
-              Text size <output>{f.font} pt</output>
+              Text size <output translate="no">{f.font} {t("pt")}</output>
             </span>
             <input
               type="range"
@@ -451,7 +477,7 @@ function Inspector({
               className="field"
               translate="no"
               maxLength={200}
-              placeholder={f.name}
+              placeholder={fieldLabel(f, t)}
               value={f.tooltip ?? ""}
               onChange={(e) => update({ tooltip: e.target.value })}
             />
@@ -543,8 +569,8 @@ function Inspector({
               >
                 {pages.map((_, index) =>
                   index === f.page ? null : (
-                    <option key={index} value={index}>
-                      Page {index + 1}
+                    <option key={index} value={index} translate="no">
+                      {t("Page {number}", { number: index + 1 })}
                     </option>
                   ),
                 )}
@@ -576,35 +602,61 @@ function Inspector({
 // The field name can be an interface word, contain quotation marks or
 // have a different reading direction from the validation message.
 function validationMessage(message: string) {
+  if (!message) return null;
   const opening = message.indexOf("“");
   const closing = message.lastIndexOf("”");
-  if (opening < 0 || closing <= opening) return message;
+  if (opening < 0 || closing <= opening) return <span translate="no">{t(message)}</span>;
+  const name = message.slice(opening + 1, closing);
+  const key = message.slice(0, opening + 1) + "{name}" + message.slice(closing);
+  const [before, after] = t(key, { name: "\uFFFC" }).split("\uFFFC");
   return (
-    <>
-      {message.slice(0, opening + 1)}
-      <bdi translate="no">{message.slice(opening + 1, closing)}</bdi>
-      {message.slice(closing)}
-    </>
+    <span translate="no">
+      {before}<bdi>{name}</bdi>{after}
+    </span>
   );
 }
+
+// Snapshot localized defaults before any asynchronous PDF work. Switching
+// languages while an export runs must not mix languages within a document.
+async function preparePdf(project: Project, fields: Control[], lang: string) {
+  const copy = { lang, rtl: rtl(), word: t };
+  const presentation = new Map<number, FieldPresentation>();
+  for (const field of fields) {
+    const choices = new Map<string, string>();
+    for (const key of field.choiceKeys ?? []) {
+      const display = t(key);
+      if (display !== key) choices.set(key, display);
+    }
+    presentation.set(field.id, { label: fieldLabel(field, t).trim(), choices });
+  }
+  const bytes = project.sample && lang !== "en"
+    ? (await example(copy)).bytes
+    : project.bytes;
+  return exportPdf(bytes, fields, presentation, copy);
+}
+
+function exportError(error: unknown) {
+  if (error instanceof PdfInputError) return error.message;
+  return /WinAnsi|encod/i.test(describe(error))
+    ? "Use Western European characters in initial values and dropdown options. The standard PDF font cannot encode some of this text."
+    : "Could not create the fillable PDF. Check the fields and try again.";
+}
+
 export default function FormForge() {
-  const label = useFieldLabel();
+  const lang = useLocale();
   const [project, setProject] = useState<Project | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<{
     doc: PDFDocumentProxy;
     bytes: Uint8Array;
+    lang: string;
   } | null>(null);
-  useEffect(
-    () => () => {
-      if (preview) dispose(preview.doc);
-    },
-    [preview],
-  );
   const [fields, setFields] = useState<Control[]>([]);
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState(0);
   const [active, select] = useState(0);
-  const [busy, setBusy] = useState("Opening sample…");
+  const [operation, setBusy] = useState("Opening sample…");
+  const busy = operation || (previewing && preview?.lang !== lang ? "Creating fillable PDF…" : "");
   const [error, setError] = useState("");
   const [past, setPast] = useState<Control[][]>([]);
   const [future, setFuture] = useState<Control[][]>([]);
@@ -612,6 +664,43 @@ export default function FormForge() {
   const request = useRef(0),
     serial = useRef(1000);
   const doc = useRef<PDFDocumentProxy | null>(null);
+  const problem = validate(fields, project?.reserved || [], (f) => fieldLabel(f, t));
+
+  useEffect(() => {
+    if (!previewing || !project) return;
+    setPreview(null);
+    if (problem) {
+      setPreviewing(false);
+      return;
+    }
+    let cancelled = false;
+    let rendered: PDFDocumentProxy | undefined;
+    async function renderPreview(source: Project) {
+      try {
+        const bytes = await preparePdf(source, fields, lang);
+        if (cancelled) return;
+        rendered = await openPdf(bytes);
+        if (cancelled) dispose(rendered);
+        else setPreview({ doc: rendered, bytes, lang });
+      } catch (e) {
+        if (!cancelled) {
+          setPreviewing(false);
+          setPreview(null);
+          setError(exportError(e));
+        }
+      }
+    }
+    void renderPreview(project);
+    return () => {
+      cancelled = true;
+      if (rendered) dispose(rendered);
+    };
+  }, [fields, lang, previewing, project, problem]);
+
+  function closePreview() {
+    setPreviewing(false);
+    setPreview(null);
+  }
 
   async function open(file?: File) {
     const ticket = ++request.current;
@@ -619,7 +708,7 @@ export default function FormForge() {
     setError("");
     try {
       if (file && file.size > 40 * 1024 * 1024)
-        throw Error("Choose a PDF under 40 MB.");
+        throw new PdfInputError("Choose a PDF under 40 MB.");
       const data = file
         ? { bytes: new Uint8Array(await file.arrayBuffer()), fields: [] }
         : await example();
@@ -632,7 +721,7 @@ export default function FormForge() {
       }
       if (doc.current) dispose(doc.current);
       doc.current = pdf;
-      setPreview(null);
+      closePreview();
       setVersion(ticket);
       setProject({
         doc: pdf,
@@ -648,7 +737,9 @@ export default function FormForge() {
       setPast([]);
       setFuture([]);
     } catch (e) {
-      if (ticket === request.current) setError(describe(e));
+      if (ticket === request.current) {
+        setError(e instanceof PdfInputError ? e.message : "Unable to open this file.");
+      }
     } finally {
       if (ticket === request.current) setBusy("");
     }
@@ -661,12 +752,11 @@ export default function FormForge() {
     };
   }, []);
   const selected = fields.find((f) => f.page === page && f.id === active);
-  const problem = validate(fields, project?.reserved || []);
   function replace(file?: File) {
     if (busy && project) return;
     if (
       !past.length ||
-      window.confirm(localized("Replace the current PDF and discard your field edits?"))
+      window.confirm(t("Replace the current PDF and discard your field edits?"))
     )
       void open(file);
   }
@@ -719,40 +809,30 @@ export default function FormForge() {
             : {}),
         }
       : newControl(id, page, kind, g, fields, project.reserved);
+    if (copy && !copy.name.trim()) f.nameKey = "Field";
     edit([...fields, f]);
     setPage(destination);
     select(id);
   }
   async function output(showPreview: boolean) {
     if (!project || problem || busy) return;
-    if (showPreview && preview) {
-      setPreview(null);
+    if (showPreview) {
+      setError("");
+      if (previewing) closePreview();
+      else setPreviewing(true);
       return;
     }
     const ticket = request.current;
     setError("");
     setBusy("Creating fillable PDF…");
     try {
-      const pdf = preview?.bytes ?? (await exportPdf(project.bytes, fields));
+      const base = project.sample ? t(project.name) : project.name.replace(/\.pdf$/i, "");
+      const filename = base + "-" + t("fillable") + ".pdf";
+      const pdf = preview?.bytes ?? (await preparePdf(project, fields, lang));
       if (ticket !== request.current) return;
-      if (showPreview) {
-        const rendered = await openPdf(pdf);
-        if (ticket !== request.current) dispose(rendered);
-        else setPreview({ doc: rendered, bytes: pdf });
-        return;
-      }
-      save(
-        pdf,
-        project.name.replace(/\.pdf$/i, "") + "-fillable.pdf",
-        "application/pdf",
-      );
+      save(pdf, filename, "application/pdf");
     } catch (e) {
-      const detail = describe(e);
-      setError(
-        /WinAnsi|encod/i.test(detail)
-          ? "Use Western European characters in initial values and dropdown options. The standard PDF font cannot encode some of this text."
-          : detail,
-      );
+      setError(exportError(e));
     } finally {
       setBusy("");
     }
@@ -778,12 +858,12 @@ export default function FormForge() {
       subtitle="Place interactive fields on a PDF and keep the original pages."
       onFile={replace}
       reset={() => replace()}
-      error={error || validationMessage(problem)}
+      error={error ? <span translate="no">{t(error)}</span> : validationMessage(problem)}
       actions={actions}
     >
       {busy && (
-        <p className="bench-tip" role="status">
-          {busy}
+        <p className="bench-tip" role="status" translate="no">
+          {t(busy)}
         </p>
       )}
       {project && (
@@ -792,7 +872,7 @@ export default function FormForge() {
             <div className="row ff-title bench-space">
               <span className="row">
                 <FileText size={17} />
-                <strong translate="no">{project.sample ? label(project.name) : project.name}</strong>
+                <strong translate="no">{project.sample ? t(project.name) : project.name}</strong>
               </span>
               <div className="row ff-compact">
                 <button
@@ -843,8 +923,8 @@ export default function FormForge() {
                   onChange={(e) => changePage(+e.target.value)}
                 >
                   {project.pages.map((_, p) => (
-                    <option key={p} value={p}>
-                      Page {p + 1} / {project.pages.length}
+                    <option key={p} value={p} translate="no">
+                      {t("Page {number} / {total}", { number: p + 1, total: project.pages.length })}
                     </option>
                   ))}
                 </select>
@@ -889,7 +969,7 @@ export default function FormForge() {
             </div>
             <Layout
               project={project}
-              preview={preview?.doc ?? null}
+              preview={preview?.lang === lang ? preview.doc : null}
               fields={fields}
               page={page}
               active={active}
@@ -915,7 +995,7 @@ export default function FormForge() {
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => setPreview(null)}
+                  onClick={closePreview}
                 >
                   Back to editing
                 </button>
@@ -944,7 +1024,7 @@ export default function FormForge() {
                 <section className="panel stack">
                   <div className="row bench-space">
                     <h2>Fields</h2>
-                    <span className="eyebrow">{fields.length} total</span>
+                    <span className="eyebrow" translate="no">{t("{count} total", { count: fields.length })}</span>
                   </div>
                   {!!fields.length && (
                     <select
@@ -966,7 +1046,7 @@ export default function FormForge() {
                       </option>
                       {fields.map((f) => (
                         <option key={f.id} value={f.id} translate="no">
-                          {f.page + 1} · {f.name} ({label(f.kind)})
+                          {f.page + 1} · {fieldLabel(f, t)} ({t(f.kind)})
                         </option>
                       ))}
                     </select>
@@ -1032,9 +1112,10 @@ export default function FormForge() {
               </>
             )}
             {project.reserved.length > 0 && (
-              <p className="bench-tip">
-                {project.reserved.length} existing fields kept. Only new fields
-                can be edited here.
+              <p className="bench-tip" translate="no">
+                {plural(project.reserved.length,
+                  "{count} existing field kept. Only new fields can be edited here.",
+                  "{count} existing fields kept. Only new fields can be edited here.")}
               </p>
             )}
             <p className="muted ff-note">
