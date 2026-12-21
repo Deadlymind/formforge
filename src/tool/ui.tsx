@@ -16,7 +16,7 @@ export function Work({
   children: ReactNode;
   onFile?: (file: File) => void;
   reset: () => void;
-  error: string;
+  error: ReactNode;
 }) {
   return (
     <section

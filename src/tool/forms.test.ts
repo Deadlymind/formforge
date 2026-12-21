@@ -1,4 +1,11 @@
-import { PDFDocument, degrees } from "pdf-lib";
+import {
+  PDFDocument,
+  PDFDict,
+  PDFName,
+  PDFHexString,
+  TextAlignment,
+  degrees,
+} from "pdf-lib";
 import { expect, it } from "vitest";
 import {
   constrain,
@@ -6,6 +13,7 @@ import {
   exportPdf,
   inspect,
   newControl,
+  transfer,
   validate,
 } from "./forms";
 
@@ -30,6 +38,68 @@ it("exports all control kinds, preserves values and flags, and accepts further f
   const revised = await inspect(await exportPdf(pdf, [added]));
   expect(revised.reserved).toContain("Full name");
   expect(revised.reserved).toContain(added.name);
+});
+it("stores accessible labels, reset defaults, text options and reader font resources", async () => {
+  const { bytes, fields } = await example();
+  fields[0] = {
+    ...fields[0],
+    value: "Jo",
+    limit: 4,
+    align: "center",
+    tooltip: "Your full name",
+    readOnly: true,
+    required: false,
+  };
+  fields[2].value = "Evening";
+  fields[4].value = "checked";
+  const form = (
+    await PDFDocument.load(await exportPdf(bytes, fields))
+  ).getForm();
+  const text = form.getTextField("Full name");
+  expect(text.isReadOnly()).toBe(true);
+  expect(text.getMaxLength()).toBe(4);
+  expect(text.getAlignment()).toBe(TextAlignment.Center);
+  expect(
+    text.acroField.dict.lookup(PDFName.of("TU"), PDFHexString).decodeText(),
+  ).toBe("Your full name");
+  for (const name of ["Full name", "Session", "Send workshop news"]) {
+    const dict = form.getField(name).acroField.dict;
+    expect(dict.get(PDFName.of("DV"))?.toString()).toBe(
+      dict.get(PDFName.of("V"))!.toString(),
+    );
+  }
+  const fonts = form.acroForm.dict
+    .lookup(PDFName.of("DR"), PDFDict)
+    .lookup(PDFName.of("Font"), PDFDict);
+  expect(fonts.has(PDFName.of("Helvetica"))).toBe(true);
+});
+
+it("validates all dropdown choices and character limits before export", async () => {
+  const { fields } = await example();
+  expect(validate([{ ...fields[2], choices: "Café\n東京" }], [])).toContain(
+    "Session",
+  );
+  expect(validate([{ ...fields[0], value: "Jules", limit: 4 }], [])).toContain(
+    "character limit",
+  );
+  expect(validate([{ ...fields[0], limit: 0 }], [])).toContain("32767");
+  expect(validate([{ ...fields[5], value: "Café\nRésumé" }], [])).toBe("");
+});
+
+it("transfers physical dimensions between rotated pages and handles reversed corners", async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([500, 700]).setCropBox(450, 640, -400, -600);
+  doc.addPage([1200, 800]).setRotation(degrees(270));
+  const { pages } = await inspect(await doc.save());
+  expect(pages[0]).toMatchObject({
+    left: 50,
+    bottom: 40,
+    width: 400,
+    height: 600,
+  });
+  const original = newControl(1, 0, "Text", pages[0], [], []);
+  const moved = transfer({ ...original, x: 10, y: 20, w: 40, h: 10 }, 1, pages);
+  expect(moved).toMatchObject({ page: 1, x: 5, y: 10, w: 20, h: 5 });
 });
 it("positions widgets inside a rotated crop box", async () => {
   const doc = await PDFDocument.create();

@@ -1,9 +1,12 @@
 import {
   PDFDocument,
+  PDFDict,
   PDFName,
   PDFHexString,
   PDFSignature,
   StandardFonts,
+  StandardFontEmbedder,
+  TextAlignment,
   degrees,
   rgb,
   type PDFPage,
@@ -22,6 +25,10 @@ export interface Control extends Rect {
   required: boolean;
   outline: boolean;
   font: number;
+  align?: "left" | "center" | "right";
+  limit?: number;
+  tooltip?: string;
+  readOnly?: boolean;
 }
 export type Geometry = {
   left: number;
@@ -35,8 +42,17 @@ export const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(v, hi));
 export const round = (v: number) => Math.round(v * 100) / 100;
 export function geometry(page: PDFPage): Geometry {
-  const crop = page.getCropBox(),
-    media = page.getMediaBox();
+  // PDF rectangles can be encoded with either pair of opposite corners.
+  function normalize(box: ReturnType<PDFPage["getCropBox"]>) {
+    return {
+      x: Math.min(box.x, box.x + box.width),
+      y: Math.min(box.y, box.y + box.height),
+      width: Math.abs(box.width),
+      height: Math.abs(box.height),
+    };
+  }
+  const crop = normalize(page.getCropBox()),
+    media = normalize(page.getMediaBox());
   const left = Math.max(crop.x, media.x),
     bottom = Math.max(crop.y, media.y);
   const width = Math.min(crop.x + crop.width, media.x + media.width) - left;
@@ -44,6 +60,7 @@ export function geometry(page: PDFPage): Geometry {
     Math.min(crop.y + crop.height, media.y + media.height) - bottom;
   const rotation = ((page.getRotation().angle % 360) + 360) % 360;
   if (
+    ![left, bottom, width, height, rotation].every(Number.isFinite) ||
     rotation % 90 !== 0 ||
     Math.min(width, height) < 10 ||
     Math.max(width, height) > 50000
@@ -61,6 +78,28 @@ export function constrain(rect: Rect, g: Geometry) {
   const w = clamp(rect.w, Math.min(100, 1000 / dims.width), 100);
   const h = clamp(rect.h, Math.min(100, 1000 / dims.height), 100);
   return { x: clamp(rect.x, 0, 100 - w), y: clamp(rect.y, 0, 100 - h), w, h };
+}
+// Preserve the physical size and margins of a field when changing pages.
+export function transfer(
+  field: Control,
+  page: number,
+  pages: Geometry[],
+): Control {
+  const from = display(pages[field.page]);
+  const to = display(pages[page]);
+  return {
+    ...field,
+    page,
+    ...constrain(
+      {
+        x: (field.x * from.width) / to.width,
+        y: (field.y * from.height) / to.height,
+        w: (field.w * from.width) / to.width,
+        h: (field.h * from.height) / to.height,
+      },
+      pages[page],
+    ),
+  };
 }
 // Visible coordinates are percentages of the rotated crop box, measured from its upper left.
 // A pdf-lib widget is anchored at the lower-left corner of its own unrotated contents.
@@ -98,6 +137,10 @@ export function options(field: Control) {
     ),
   ];
 }
+// pdf-lib declares the same font name with two distinct enum types.
+const winAnsi = StandardFontEmbedder.for(
+  "Helvetica" as Parameters<typeof StandardFontEmbedder.for>[0],
+).encoding;
 export function validate(all: Control[], reserved: string[]) {
   const names = new Set(reserved.map((s) => s.split(".")[0]));
   for (const f of all) {
@@ -107,8 +150,25 @@ export function validate(all: Control[], reserved: string[]) {
     if (names.has(name))
       return "“" + name + "” is already in the document. Choose a unique name.";
     names.add(name);
+    if (
+      f.limit !== undefined &&
+      (!Number.isInteger(f.limit) || f.limit < 1 || f.limit > 32767)
+    )
+      return "Enter a character limit from 1 to 32767.";
+    if (f.limit && f.value.length > f.limit)
+      return "The initial text exceeds the character limit for “" + name + "”.";
     if (f.kind === "Dropdown" && !options(f).length)
       return "Add at least one choice to “" + name + "”.";
+    const text = f.kind === "Dropdown" ? options(f).join("") : f.value;
+    for (const char of text) {
+      if (f.kind === "Paragraph" && (char === "\n" || char === "\r")) continue;
+      if (!winAnsi.canEncodeUnicodeCodePoint(char.codePointAt(0)!))
+        return (
+          "Use Western European characters in the initial value or choices for “" +
+          name +
+          "”."
+        );
+    }
   }
   return "";
 }
@@ -117,9 +177,12 @@ export function unique(seed: string, fields: Control[], taken: string[]) {
     ...fields.map((f) => f.name.trim()),
     ...taken.map((v) => v.split(".")[0]),
   ]);
-  let index = 1;
-  while (names.has(seed + " " + index)) index++;
-  return seed + " " + index;
+  const base = seed.trim().replace(/[.\r\n]/g, " ") || "Field";
+  for (let index = 1; ; index++) {
+    const suffix = " " + index;
+    const candidate = base.slice(0, 90 - suffix.length).trimEnd() + suffix;
+    if (!names.has(candidate)) return candidate;
+  }
 }
 export function newControl(
   id: number,
@@ -202,6 +265,19 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
   );
   if (error) throw Error(error);
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  // Widget appearance streams include their font, but readers also need it
+  // in the AcroForm resources when they regenerate the appearance after typing.
+  function resources(parent: PDFDict, key: string) {
+    const name = PDFName.of(key);
+    const existing = parent.lookupMaybe(name, PDFDict);
+    if (existing) return existing;
+    const dictionary = doc.context.obj({});
+    parent.set(name, dictionary);
+    return dictionary;
+  }
+  const fonts = resources(resources(form.acroForm.dict, "DR"), "Font");
+  const fontKey = PDFName.of(font.name);
+  if (!fonts.has(fontKey)) fonts.set(fontKey, font.ref);
   for (const f of fields) {
     const name = f.name.trim();
     const page = doc.getPage(f.page);
@@ -217,8 +293,12 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
         : f.kind === "Dropdown"
           ? form.createDropdown(name)
           : form.createTextField(name);
-    field.acroField.dict.set(PDFName.of("TU"), PDFHexString.fromText(name));
+    field.acroField.dict.set(
+      PDFName.of("TU"),
+      PDFHexString.fromText(f.tooltip?.trim() || name),
+    );
     if (f.required) field.enableRequired();
+    if (f.readOnly) field.enableReadOnly();
     if ("check" in field) {
       field.addToPage(page, opts);
       if (f.value === "checked") field.check();
@@ -229,12 +309,23 @@ export async function exportPdf(bytes: Uint8Array, fields: Control[]) {
         if (f.value && choices.includes(f.value)) field.select(f.value);
       } else {
         if (f.kind === "Paragraph") field.enableMultiline();
+        if (f.limit) field.setMaxLength(f.limit);
+        field.setAlignment(
+          f.align === "right"
+            ? TextAlignment.Right
+            : f.align === "center"
+              ? TextAlignment.Center
+              : TextAlignment.Left,
+        );
         if (f.value) field.setText(f.value);
       }
       field.addToPage(page, { ...opts, font });
       field.setFontSize(f.font);
       field.updateAppearances(font);
     }
+    // Readers use DV when resetting a form, separately from its current value.
+    const value = field.acroField.dict.get(PDFName.of("V"));
+    if (value) field.acroField.dict.set(PDFName.of("DV"), value);
   }
   return doc.save({ updateFieldAppearances: false });
 }

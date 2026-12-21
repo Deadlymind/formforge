@@ -4,7 +4,10 @@
   font-size: 14px;
 }
 .bench-head > div:first-child {
-  margin-right: auto;
+  margin-inline-end: auto;
+}
+.bench-head .btn > svg {
+  flex-shrink: 0;
 }
 .bench-head p {
   margin-top: 6px;
@@ -17,6 +20,11 @@
   padding: 12px;
   border-radius: 10px;
   overflow-wrap: anywhere;
+}
+.dark .bench-error {
+  background: #3c2325;
+  color: #ffccbb;
+  border-color: #8d4e43;
 }
 .bench-grid {
   display: grid;
@@ -138,6 +146,7 @@
   }
   .bench-head .btn {
     flex: auto;
+    min-height: 44px;
     padding-inline: 8px;
     font-size: 13px;
   }

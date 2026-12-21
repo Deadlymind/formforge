@@ -1,4 +1,5 @@
 "use client";
+import { localized, useFieldLabel } from "../app/language";
 import {
   useState,
   useRef,
@@ -13,6 +14,8 @@ import {
   CheckSquare,
   ChevronDown,
   Copy,
+  Eye,
+  Pencil,
   FileText,
   ListFilter,
   Minus,
@@ -26,7 +29,7 @@ import {
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Work, UploadFile, Save, Field, save, describe } from "./ui";
 import {
-  clamp,
+  transfer,
   round,
   constrain,
   display,
@@ -46,6 +49,7 @@ import {
 import "./editor.css";
 
 type Project = {
+  sample: boolean;
   doc: PDFDocumentProxy;
   bytes: Uint8Array;
   pages: Geometry[];
@@ -142,6 +146,7 @@ function Layout({
   choose,
   edit,
   zoom,
+  preview,
 }: {
   project: Project;
   fields: Control[];
@@ -150,8 +155,10 @@ function Layout({
   choose: (id: number) => void;
   edit: (items: Control[]) => void;
   zoom: number;
+  preview: PDFDocumentProxy | null;
 }) {
   const parent = useRef<HTMLDivElement>(null);
+  const label = useFieldLabel();
   const drag = useRef<{
     item: Control;
     resize: boolean;
@@ -189,6 +196,11 @@ function Layout({
     drag.current = null;
   }
   function key(e: KeyboardEvent<HTMLButtonElement>, item: Control) {
+    if (e.key === "Escape") {
+      drag.current = null;
+      setGhost(null);
+      return;
+    }
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       edit(fields.filter((f) => f.id !== item.id));
@@ -200,12 +212,17 @@ function Layout({
     if (!x && !y) return;
     e.preventDefault();
     const delta = e.shiftKey ? 8 : 1;
+    choose(item.id);
+    const dx = (x * delta * 100) / dims.width;
+    const dy = (y * delta * 100) / dims.height;
     const rect = constrain(
-      {
-        ...item,
-        x: item.x + (x * delta * 100) / dims.width,
-        y: item.y + (y * delta * 100) / dims.height,
-      },
+      e.altKey
+        ? {
+            ...item,
+            w: Math.min(100 - item.x, item.w + dx),
+            h: Math.min(100 - item.y, item.h + dy),
+          }
+        : { ...item, x: item.x + dx, y: item.y + dy },
       project.pages[page],
     );
     edit(fields.map((f) => (f.id === item.id ? { ...f, ...rect } : f)));
@@ -216,62 +233,81 @@ function Layout({
       Math.max(425, Math.min(1100, (725 * dims.width) / dims.height)) +
       "px)";
   return (
-    <div className="ff-scroll">
+    <section className="ff-scroll" tabIndex={0} aria-label="PDF workspace">
       <div
         className="ff-page"
         style={{ width, aspectRatio: dims.width + "/" + dims.height }}
         ref={parent}
       >
-        <PageCanvas doc={project.doc} page={page} key={page} />
-        {fields
-          .filter((f) => f.page === page)
-          .map((item) => {
-            const f = ghost?.id === item.id ? ghost : item;
-            return (
-              <button
-                type="button"
-                className="ff-field"
-                key={f.id}
-                aria-label={"Edit " + f.name}
-                aria-pressed={active === f.id}
-                style={{
-                  left: f.x + "%",
-                  top: f.y + "%",
-                  width: f.w + "%",
-                  height: f.h + "%",
-                }}
-                onClick={() => choose(f.id)}
-                onPointerDown={(e) => start(e, f)}
-                onPointerMove={move}
-                onPointerUp={end}
-                onPointerCancel={() => {
-                  drag.current = null;
-                  setGhost(null);
-                }}
-                onKeyDown={(e) => key(e, f)}
-              >
-                <span
-                  className={
-                    "ff-label" + (f.kind === "Checkbox" ? " ff-check" : "")
-                  }
+        <PageCanvas
+          doc={preview ?? project.doc}
+          page={page}
+          key={preview ? "preview" : "edit"}
+        />
+        {!preview &&
+          fields
+            .filter((f) => f.page === page)
+            .map((item) => {
+              const f = ghost?.id === item.id ? ghost : item;
+              return (
+                <button
+                  type="button"
+                  className="ff-field"
+                  translate="no"
+                  title={f.tooltip || f.name}
+                  key={f.id}
+                  aria-label={label("Edit") + " " + f.name}
+                  aria-pressed={active === f.id}
+                  style={{
+                    left: f.x + "%",
+                    top: f.y + "%",
+                    width: f.w + "%",
+                    height: f.h + "%",
+                  }}
+                  onClick={() => choose(f.id)}
+                  onPointerDown={(e) => start(e, f)}
+                  onPointerMove={move}
+                  onPointerUp={end}
+                  onPointerCancel={() => {
+                    drag.current = null;
+                    setGhost(null);
+                  }}
+                  onKeyDown={(e) => key(e, f)}
                 >
-                  {f.kind === "Checkbox" ? (
-                    f.value ? (
-                      <Check />
-                    ) : null
-                  ) : (
-                    f.value || f.name || f.kind
+                  <span
+                    style={{
+                      flex: 1,
+                      textAlign: f.align || "left",
+                      ...(f.value && f.kind !== "Checkbox"
+                        ? {
+                            fontSize: (f.font * 100) / dims.width + "cqw",
+                            whiteSpace:
+                              f.kind === "Paragraph" ? "pre-wrap" : "nowrap",
+                            overflowWrap: "anywhere",
+                          }
+                        : {}),
+                    }}
+                    className={
+                      "ff-label" + (f.kind === "Checkbox" ? " ff-check" : "")
+                    }
+                  >
+                    {f.kind === "Checkbox" ? (
+                      f.value ? (
+                        <Check />
+                      ) : null
+                    ) : (
+                      f.value || f.name || f.kind
+                    )}
+                  </span>
+                  {f.kind === "Dropdown" && <ChevronDown size={15} />}
+                  {active === f.id && (
+                    <span className="ff-grip" aria-hidden="true" />
                   )}
-                </span>
-                {f.kind === "Dropdown" && <ChevronDown size={15} />}
-                {active === f.id && (
-                  <span className="ff-grip" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -279,11 +315,16 @@ function Inspector({
   f,
   dims,
   update,
+  pages,
+  send,
 }: {
   f: Control;
   dims: Geometry;
   update: (v: Partial<Control>) => void;
+  pages: Geometry[];
+  send: (page: number, copy: boolean) => void;
 }) {
+  const [destination, setDestination] = useState(f.page ? 0 : 1);
   const size = display(dims);
   const coords: [keyof Rect, string, number][] = [
     ["x", "Left", size.width],
@@ -323,10 +364,13 @@ function Inspector({
                   rows={3}
                   maxLength={2500}
                   value={f.choices}
+                  translate="no"
                   className="field"
-                  onChange={(e) =>
-                    update({ choices: e.target.value, value: "" })
-                  }
+                  onChange={(e) => {
+                    const choices = e.target.value;
+                    const keep = options({ ...f, choices }).includes(f.value);
+                    update({ choices, value: keep ? f.value : "" });
+                  }}
                 />
               </Field>
               <Field label="Initial choice">
@@ -337,7 +381,9 @@ function Inspector({
                 >
                   <option value="">None</option>
                   {options(f).map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o} translate="no">
+                      {o}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -350,6 +396,7 @@ function Inspector({
                   className="field"
                   value={f.value}
                   maxLength={3000}
+                  translate="no"
                   onChange={(e) => update({ value: e.target.value })}
                 />
               ) : (
@@ -382,6 +429,7 @@ function Inspector({
           <input
             type="checkbox"
             checked={f.required}
+            disabled={f.readOnly}
             onChange={(e) => update({ required: e.target.checked })}
           />
           Required
@@ -395,6 +443,65 @@ function Inspector({
           Border
         </label>
       </div>
+      <details className="ff-options">
+        <summary>Field options</summary>
+        <div className="stack" style={{ marginTop: 10 }}>
+          <Field label="Tooltip">
+            <input
+              className="field"
+              translate="no"
+              maxLength={200}
+              placeholder={f.name}
+              value={f.tooltip ?? ""}
+              onChange={(e) => update({ tooltip: e.target.value })}
+            />
+          </Field>
+          {(f.kind === "Text" || f.kind === "Paragraph") && (
+            <div className="bench-duo">
+              <Field label="Alignment">
+                <select
+                  className="field"
+                  value={f.align || "left"}
+                  onChange={(e) =>
+                    update({ align: e.target.value as Control["align"] })
+                  }
+                >
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </Field>
+              <Field label="Character limit">
+                <input
+                  className="field"
+                  type="number"
+                  min={1}
+                  max={32767}
+                  placeholder="No limit"
+                  value={f.limit ?? ""}
+                  onChange={(e) =>
+                    update({
+                      limit: e.target.value
+                        ? e.target.valueAsNumber
+                        : undefined,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          )}
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={!!f.readOnly}
+              onChange={(e) =>
+                update({ readOnly: e.target.checked, required: false })
+              }
+            />
+            Read only
+          </label>
+        </div>
+      </details>
       <details>
         <summary>Position and size · pt</summary>
         <div className="bench-duo" style={{ marginTop: 10 }}>
@@ -426,13 +533,73 @@ function Inspector({
             );
           })}
         </div>
+        {pages.length > 1 && (
+          <div className="stack" style={{ marginTop: 10 }}>
+            <Field label="Destination page">
+              <select
+                className="field"
+                value={destination}
+                onChange={(e) => setDestination(+e.target.value)}
+              >
+                {pages.map((_, index) =>
+                  index === f.page ? null : (
+                    <option key={index} value={index}>
+                      Page {index + 1}
+                    </option>
+                  ),
+                )}
+              </select>
+            </Field>
+            <div className="bench-duo">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => send(destination, false)}
+              >
+                Move to page
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => send(destination, true)}
+              >
+                Copy to page
+              </button>
+            </div>
+          </div>
+        )}
       </details>
     </div>
   );
 }
 
+// The field name can be an interface word, contain quotation marks or
+// have a different reading direction from the validation message.
+function validationMessage(message: string) {
+  const opening = message.indexOf("“");
+  const closing = message.lastIndexOf("”");
+  if (opening < 0 || closing <= opening) return message;
+  return (
+    <>
+      {message.slice(0, opening + 1)}
+      <bdi translate="no">{message.slice(opening + 1, closing)}</bdi>
+      {message.slice(closing)}
+    </>
+  );
+}
 export default function FormForge() {
+  const label = useFieldLabel();
   const [project, setProject] = useState<Project | null>(null);
+  const [preview, setPreview] = useState<{
+    doc: PDFDocumentProxy;
+    bytes: Uint8Array;
+  } | null>(null);
+  useEffect(
+    () => () => {
+      if (preview) dispose(preview.doc);
+    },
+    [preview],
+  );
   const [fields, setFields] = useState<Control[]>([]);
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState(0);
@@ -465,9 +632,11 @@ export default function FormForge() {
       }
       if (doc.current) dispose(doc.current);
       doc.current = pdf;
+      setPreview(null);
       setVersion(ticket);
       setProject({
         doc: pdf,
+        sample: !file,
         name: file?.name || "Registration · Sample",
         bytes: data.bytes,
         ...meta,
@@ -497,7 +666,7 @@ export default function FormForge() {
     if (busy && project) return;
     if (
       !past.length ||
-      window.confirm("Replace the current PDF and discard your field edits?")
+      window.confirm(localized("Replace the current PDF and discard your field edits?"))
     )
       void open(file);
   }
@@ -532,7 +701,7 @@ export default function FormForge() {
     setPage(p);
     select(fields.find((f) => f.page === p)?.id || 0);
   }
-  function add(kind: Kind, copy?: Control) {
+  function add(kind: Kind, copy?: Control, destination = page) {
     if (!project) return;
     if (fields.length >= 250) {
       setError("Up to 250 new fields per document.");
@@ -545,18 +714,33 @@ export default function FormForge() {
           ...copy,
           id,
           name: unique(copy.name, fields, project.reserved),
-          ...constrain({ ...copy, x: copy.x + 1, y: copy.y + copy.h + 1 }, g),
+          ...(destination === page
+            ? constrain({ ...copy, x: copy.x + 1, y: copy.y + copy.h + 1 }, g)
+            : {}),
         }
       : newControl(id, page, kind, g, fields, project.reserved);
     edit([...fields, f]);
+    setPage(destination);
     select(id);
   }
-  async function download() {
+  async function output(showPreview: boolean) {
     if (!project || problem || busy) return;
+    if (showPreview && preview) {
+      setPreview(null);
+      return;
+    }
+    const ticket = request.current;
     setError("");
     setBusy("Creating fillable PDF…");
     try {
-      const pdf = await exportPdf(project.bytes, fields);
+      const pdf = preview?.bytes ?? (await exportPdf(project.bytes, fields));
+      if (ticket !== request.current) return;
+      if (showPreview) {
+        const rendered = await openPdf(pdf);
+        if (ticket !== request.current) dispose(rendered);
+        else setPreview({ doc: rendered, bytes: pdf });
+        return;
+      }
       save(
         pdf,
         project.name.replace(/\.pdf$/i, "") + "-fillable.pdf",
@@ -581,7 +765,7 @@ export default function FormForge() {
         onFile={replace}
       />
       <Save
-        onClick={download}
+        onClick={() => void output(false)}
         disabled={!project || !fields.length || !!busy || !!problem}
       >
         Export fillable PDF
@@ -594,7 +778,7 @@ export default function FormForge() {
       subtitle="Place interactive fields on a PDF and keep the original pages."
       onFile={replace}
       reset={() => replace()}
-      error={error || problem}
+      error={error || validationMessage(problem)}
       actions={actions}
     >
       {busy && (
@@ -608,14 +792,24 @@ export default function FormForge() {
             <div className="row ff-title bench-space">
               <span className="row">
                 <FileText size={17} />
-                <strong>{project.name}</strong>
+                <strong translate="no">{project.sample ? label(project.name) : project.name}</strong>
               </span>
               <div className="row ff-compact">
                 <button
                   type="button"
+                  className="btn ff-preview"
+                  aria-pressed={!!preview}
+                  disabled={!fields.length || !!problem}
+                  onClick={() => void output(true)}
+                >
+                  {preview ? <Pencil size={16} /> : <Eye size={16} />}
+                  {preview ? "Edit" : "Preview"}
+                </button>
+                <button
+                  type="button"
                   className="btn"
                   aria-label="Undo"
-                  disabled={!past.length}
+                  disabled={!past.length || !!preview}
                   onClick={() => undo(false)}
                 >
                   <Undo2 size={16} />
@@ -624,7 +818,7 @@ export default function FormForge() {
                   type="button"
                   className="btn"
                   aria-label="Redo"
-                  disabled={!future.length}
+                  disabled={!future.length || !!preview}
                   onClick={() => undo(true)}
                 >
                   <Redo2 size={16} />
@@ -695,6 +889,7 @@ export default function FormForge() {
             </div>
             <Layout
               project={project}
+              preview={preview?.doc ?? null}
               fields={fields}
               page={page}
               active={active}
@@ -704,101 +899,138 @@ export default function FormForge() {
               key={version + "-" + page}
             />
             <p className="muted ff-tip">
-              Drag fields to move them. Resize with the corner handle or use
-              arrow keys to nudge a selected box. Blue shading is an editing
-              guide.
+              {preview
+                ? "Preview of the exported PDF. Use a PDF reader to fill in the fields."
+                : "Drag a field or use arrow keys to move it. Resize with the corner handle or Alt + arrows. Hold Shift for larger steps."}
             </p>
           </div>
           <aside className="stack">
-            <section className="panel stack">
-              <h2>Add a field</h2>
-              <div className="bench-duo">
-                {kinds.map((kind) => {
-                  const Icon = icons[kind];
-                  return (
-                    <button
-                      type="button"
-                      key={kind}
-                      className="btn ff-add"
-                      onClick={() => add(kind)}
-                    >
-                      <Icon size={16} />
-                      {kind}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-            <section className="panel stack">
-              <div className="row bench-space">
-                <h2>Fields</h2>
-                <span className="eyebrow">{fields.length} total</span>
-              </div>
-              {!!fields.length && (
-                <select
-                  className="field"
-                  aria-label="Select a field"
-                  value={selected?.id || 0}
-                  onChange={(e) => {
-                    const item = fields.find((f) => f.id === +e.target.value);
-                    if (item) {
-                      setPage(item.page);
-                      select(item.id);
-                    }
-                  }}
+            {preview ? (
+              <section className="panel stack">
+                <h2>Preview</h2>
+                <p className="muted">
+                  Check all pages before exporting. This preview shows the
+                  initial values without editing guides.
+                </p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setPreview(null)}
                 >
-                  <option value={0} disabled>
-                    Choose a field
-                  </option>
-                  {fields.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.page + 1} · {f.name} ({f.kind})
-                    </option>
-                  ))}
-                </select>
-              )}
-              {selected ? (
-                <>
-                  <Inspector
-                    f={selected}
-                    key={active}
-                    dims={project.pages[page]}
-                    update={(patch) =>
-                      edit(
-                        fields.map((f) =>
-                          f.id === active ? { ...f, ...patch } : f,
-                        ),
-                      )
-                    }
-                  />
+                  Back to editing
+                </button>
+              </section>
+            ) : (
+              <>
+                <section className="panel stack">
+                  <h2>Add a field</h2>
                   <div className="bench-duo">
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => add(selected.kind, selected)}
-                    >
-                      <Copy size={14} />
-                      Duplicate
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        edit(fields.filter((f) => f.id !== active));
-                        select(0);
+                    {kinds.map((kind) => {
+                      const Icon = icons[kind];
+                      return (
+                        <button
+                          type="button"
+                          key={kind}
+                          className="btn ff-add"
+                          onClick={() => add(kind)}
+                        >
+                          <Icon size={16} />
+                          {kind}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section className="panel stack">
+                  <div className="row bench-space">
+                    <h2>Fields</h2>
+                    <span className="eyebrow">{fields.length} total</span>
+                  </div>
+                  {!!fields.length && (
+                    <select
+                      className="field"
+                      aria-label="Select a field"
+                      value={selected?.id || 0}
+                      onChange={(e) => {
+                        const item = fields.find(
+                          (f) => f.id === +e.target.value,
+                        );
+                        if (item) {
+                          setPage(item.page);
+                          select(item.id);
+                        }
                       }}
                     >
-                      <Trash2 size={14} />
-                      Delete
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p className="muted">
-                  Add a control above, then drag it into position on this page.
-                </p>
-              )}
-            </section>
+                      <option value={0} disabled>
+                        Choose a field
+                      </option>
+                      {fields.map((f) => (
+                        <option key={f.id} value={f.id} translate="no">
+                          {f.page + 1} · {f.name} ({label(f.kind)})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {selected ? (
+                    <>
+                      <Inspector
+                        f={selected}
+                        key={active + "-" + page}
+                        dims={project.pages[page]}
+                        pages={project.pages}
+                        send={(target, copy) => {
+                          const moved = transfer(
+                            selected,
+                            target,
+                            project.pages,
+                          );
+                          if (copy) add(selected.kind, moved, target);
+                          else {
+                            edit(
+                              fields.map((f) => (f.id === active ? moved : f)),
+                            );
+                            setPage(target);
+                          }
+                        }}
+                        update={(patch) =>
+                          edit(
+                            fields.map((f) =>
+                              f.id === active ? { ...f, ...patch } : f,
+                            ),
+                          )
+                        }
+                      />
+                      <div className="bench-duo">
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => add(selected.kind, selected)}
+                        >
+                          <Copy size={14} />
+                          Duplicate
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            edit(fields.filter((f) => f.id !== active));
+                            select(0);
+                          }}
+                        >
+                          <Trash2 size={14} />
+                          Delete
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="muted">
+                      Add a control above, then drag it into position on this
+                      page.
+                    </p>
+                  )}
+                </section>
+              </>
+            )}
             {project.reserved.length > 0 && (
               <p className="bench-tip">
                 {project.reserved.length} existing fields kept. Only new fields
