@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://formforge.deadlymind.com/sitemap.xml

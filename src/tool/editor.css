@@ -1,0 +1,197 @@
+.ff.bench-grid {
+  grid-template-columns: minmax(0, 1fr) 338px;
+}
+.ff .ff-document {
+  padding: 0;
+  overflow: hidden;
+}
+.ff .ff-title {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ff .ff-title > span {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.ff .ff-title strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ff .ff-compact {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.ff .ff-compact .btn,
+.ff .ff-compact .field {
+  height: 34px;
+  min-height: 34px;
+  font-size: 13px;
+  padding: 6px 9px;
+  line-height: 1;
+}
+.ff .ff-toolbar {
+  padding: 10px 16px;
+}
+.ff .ff-scroll {
+  padding: 24px;
+  max-height: max(580px, 78vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(var(--line) 1px, transparent 1px) 0 0/11px 11px,
+    var(--bg);
+  border-block: 1px solid var(--line);
+}
+.ff .ff-page {
+  position: relative;
+  margin: auto;
+  background: white;
+  box-shadow: 0 4px 20px #10214920;
+  container-type: inline-size;
+}
+.ff .ff-page canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ff .ff-field {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #bddbff8c;
+  border: 1px dashed #4476c4;
+  color: #154692;
+  text-align: left;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  line-height: 1;
+  translate: none;
+  font:
+    500 clamp(9px, 2.1cqw, 28px)/1.2 Arial,
+    sans-serif;
+}
+.ff .ff-field[aria-pressed="true"] {
+  z-index: 3;
+  border: 2px solid #185bc7;
+  background: #bfdcffbd;
+  outline: 2px solid #ffffffa8;
+  outline-offset: 0;
+}
+.ff .ff-field:focus-visible {
+  outline: 2px solid #16469a;
+  outline-offset: 2px;
+}
+.ff .ff-field > .ff-label {
+  display: block;
+  min-width: 0;
+  max-height: 100%;
+  padding-inline: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.ff .ff-field > .ff-check {
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+.ff .ff-check svg {
+  width: 100%;
+  height: 100%;
+}
+.ff .ff-grip {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  transform: translate(55%, 55%);
+  cursor: nwse-resize;
+}
+.ff .ff-grip:after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  border-radius: 3px;
+  background: #185bc7;
+  box-shadow: 0 1px 5px #161b2f52;
+}
+.ff .ff-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 7;
+  background: white;
+  color: #28457a;
+  font-size: 14px;
+}
+.ff .ff-tip {
+  padding: 13px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ff .ff-add {
+  justify-content: flex-start;
+  background: var(--soft);
+  color: var(--accent);
+  padding: 12px;
+}
+.ff .ff-note {
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 0 4px;
+}
+.ff .ff-inspect {
+  gap: 13px;
+  font-size: 13px;
+}
+.ff .ff-inspect summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.ff .ff-inspect input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.ff .ff-inspect textarea {
+  resize: vertical;
+}
+@media (max-width: 920px) {
+  .ff.bench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ff .ff-scroll {
+    padding: 14px;
+    max-height: 64vh;
+  }
+}
+@media (max-width: 460px) {
+  .ff .ff-toolbar,
+  .ff .ff-title {
+    padding: 9px;
+    gap: 5px;
+  }
+  .ff .ff-compact {
+    gap: 3px;
+  }
+  .ff .ff-compact .btn,
+  .ff .ff-compact .field {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .ff .ff-tip {
+    font-size: 12px;
+    padding: 12px;
+  }
+}
