@@ -17,6 +17,7 @@ export function Growing({ value, set, className = "", ...rest }: Props) {
     <textarea
       ref={box}
       rows={1}
+      dir="auto"
       className={`growing ${className}`}
       value={value}
       onChange={(event) => set(event.currentTarget.value.replace(/\s*\n\s*/g, " "))}

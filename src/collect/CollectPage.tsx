@@ -1,6 +1,6 @@
 "use client";
 // The pile of forms that came back: read on this device, shown as one table.
-import { Copy, Download, Eraser, FilePlus2, Redo2, Undo2, X } from "lucide-react";
+import { Copy, Download, Eraser, FilePlus2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { collect, type CsvOptions, isCountable, type Table, tally, toCsv } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
@@ -8,6 +8,7 @@ import { copy, save, SendMenu, toast, useCommands, useDraft, useHistory, useInta
 import { take } from "@/lib/handoff";
 import { readReplies, type Returned, type Trouble } from "@/lib/replies";
 import { tableWords } from "@/lib/words";
+import { Undos } from "@/ui/BarParts";
 import { FileMenu } from "@/ui/FileMenu";
 import { useLocale } from "@/use-locale";
 import { Tally } from "./Tally";
@@ -19,6 +20,8 @@ type Pile = { replies: Returned[]; /** Made up, for a first look, in this langua
 const none: Pile = { replies: [] };
 /** So many rows are drawn at once. The table that is saved always has all of them. */
 const page = 200;
+/** From here on the table scrolls by itself, below a head that stays. */
+const long = 14;
 
 /** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
 const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
@@ -28,10 +31,12 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
     <table className="answers" data-user-content="">
       <thead>
         <tr>
-          <th scope="col">{t("File")}</th>
+          <th scope="col">
+            <span>{t("File")}</span>
+          </th>
           {table.columns.map((column) => (
             <th key={column.key} scope="col">
-              {column.title}
+              <span>{column.title}</span>
             </th>
           ))}
           <td />
@@ -40,10 +45,12 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
       <tbody>
         {rows.map((row) => (
           <tr key={row.id}>
-            <th scope="row">{row.file}</th>
+            <th scope="row" title={row.file}>
+              <span dir="auto">{row.file}</span>
+            </th>
             {row.cells.map((cell, at) => (
               <td key={table.columns[at].key} data-state={cell.state}>
-                {cell.state === "missing" ? t("missing") : cell.state === "absent" ? t("not asked") : cell.text}
+                <span dir={cell.state === "given" ? "auto" : undefined}>{cell.state === "missing" ? t("missing") : cell.state === "absent" ? t("not asked") : cell.text}</span>
               </td>
             ))}
             <td className="answers-tool">
@@ -181,14 +188,7 @@ export function CollectPage() {
             { icon: Eraser, title: t("Clear the table"), run: clear, disabled: !replies.length || isExample },
           ]}
         />
-        <div className="work-group">
-          <button type="button" className="icon-btn" aria-label="Undo" title={t("Undo")} disabled={!pile.canUndo} onClick={pile.undo}>
-            <Undo2 size={18} aria-hidden="true" />
-          </button>
-          <button type="button" className="icon-btn" aria-label="Redo" title={t("Redo")} disabled={!pile.canRedo} onClick={pile.redo}>
-            <Redo2 size={18} aria-hidden="true" />
-          </button>
-        </div>
+        <Undos history={pile} />
         <label className="work-group collect-filter tick">
           <input type="checkbox" checked={onlyGaps} disabled={!gaps.length && !onlyGaps} onChange={(event) => setOnlyGaps(event.currentTarget.checked)} />
           <span>Only forms with gaps</span>
@@ -229,7 +229,7 @@ export function CollectPage() {
         {!progress && rows.length ? (
           <>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard */}
-            <section className="sheet-scroll" tabIndex={0} aria-label={t("Answers")}>
+            <section className="sheet-scroll" data-long={rows.length > long || undefined} tabIndex={0} aria-label={t("Answers")}>
               <Answers table={table} rows={rows.slice(0, shown)} remove={remove} />
             </section>
             {rows.length > shown ? (

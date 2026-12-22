@@ -4,7 +4,7 @@
 }
 .order {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 30vw);
+  grid-template-columns: minmax(0, 1.7fr) minmax(330px, 1fr);
   gap: 48px;
   align-items: start;
   max-width: 1440px;
@@ -136,11 +136,12 @@
   position: sticky;
   top: 80px;
   justify-self: end;
-  width: min(100%, max(320px, (100dvh - 292px) / 1.415));
+  width: min(100%, max(330px, (100dvh - 292px) / 1.415));
   scroll-margin-top: 72px;
 }
 .order-paper {
   position: relative;
+  container-type: inline-size;
   margin-inline-end: 10px;
   border: 1.5px solid #16402f;
   background: #fff;
@@ -159,12 +160,13 @@
     10px 10px 0 -1.5px #bccdc0,
     10px 10px 0 0 #0a1912;
 }
+/* It comes down where nothing is printed. */
 .stamp {
   position: absolute;
-  top: 4%;
-  inset-inline-end: 4%;
+  inset-inline-end: 9%;
   display: grid;
   justify-items: center;
+  translate: 0 -50%;
   padding: 6px 16px 8px;
   border: 3px solid #b3261e;
   outline: 1.5px solid #b3261e;
@@ -175,13 +177,13 @@
   animation: stamp 0.19s cubic-bezier(0.5, 0, 0.9, 0.6);
 }
 .stamp strong {
-  font-size: 2rem;
+  font-size: clamp(1.2rem, 9cqi, 2.2rem);
   font-weight: 900;
   font-variation-settings: var(--printed);
   line-height: 1.1;
 }
 .stamp span {
-  font: 700 0.86rem / 1.2 var(--type);
+  font: 700 clamp(0.75rem, 3.7cqi, 0.95rem) / 1.2 var(--type);
 }
 @keyframes stamp {
   from {
@@ -222,6 +224,9 @@
   display: grid;
   gap: 8px;
   margin-top: 12px;
+}
+.order-actions > .btn {
+  padding-inline: 0.5em;
 }
 .order-dock {
   display: none;
@@ -552,14 +557,22 @@
     border-top: 2px solid var(--ink);
     background: var(--ground);
   }
+  /* The head of the page looks out of the bar, like a file out of its drawer. */
   .order-dock > button:first-child {
     flex: none;
-    width: 64px;
-    margin-top: -34px;
+    align-self: end;
+    width: 76px;
+    height: 54px;
+    margin-bottom: calc(-8px - env(safe-area-inset-bottom));
+    overflow: hidden;
     border: 1.5px solid var(--ink);
+    border-bottom: 0;
   }
   .order-dock > .btn {
     flex: 1;
+  }
+  body:has(.order-dock:not([hidden])) .k-toasts {
+    bottom: calc(76px + env(safe-area-inset-bottom));
   }
   .returns-text {
     grid-template-columns: minmax(0, 1fr);
@@ -631,9 +644,11 @@
     margin-inline: -16px;
   }
   .lamp-sheet {
-    width: 210%;
-    translate: calc(var(--at) * -0.5238) 0;
-    transition: translate 0.12s linear;
+    width: 150vw;
+    translate: clamp(-50vw, calc(80vw - var(--at)), 0px) 0;
+  }
+  [dir="rtl"] .lamp-sheet {
+    translate: clamp(-50vw, calc(20vw - var(--at)), 0px) 0;
   }
   .lamp-names {
     gap: 0 8px;

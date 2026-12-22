@@ -4,6 +4,7 @@
 import { PenLine } from "lucide-react";
 import { useId } from "react";
 import type { Signature } from "@/engine/fill";
+import { inkFrame } from "@/engine/ink";
 import { t } from "@/i18n";
 import { type Answering, answerTo, idOf, isMissing, type Question } from "./form";
 
@@ -16,16 +17,15 @@ export type InputProps = {
   place?: number;
   /** Mark what is missing in red. */
   strict: boolean;
-  invalidNote?: string;
 };
 
-export function SignatureInk({ signature }: { signature: Signature }) {
-  return "path" in signature ? (
-    <svg className="signature-ink" viewBox={`0 0 1000 ${signature.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+function SignatureInk({ signature }: { signature: Signature }) {
+  if ("typed" in signature) return <span className="signature-typed">{signature.typed}</span>;
+  const { x, y, w, h } = inkFrame(signature.path);
+  return (
+    <svg className="signature-ink" viewBox={`${x} ${y} ${w} ${h}`} preserveAspectRatio="xMinYMid meet" aria-hidden="true">
       <path d={signature.path} />
     </svg>
-  ) : (
-    <span className="signature-typed">{signature.typed}</span>
   );
 }
 
@@ -98,10 +98,10 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
   }
   const text = value[0] ?? "";
   const change = (next: string) => answer(name, next ? [limit ? [...next].slice(0, limit).join("") : next] : []);
-  if (kind === "Paragraph") return <textarea {...shared} value={text} onChange={(event) => change(event.currentTarget.value)} />;
+  if (kind === "Paragraph") return <textarea {...shared} dir="auto" value={text} onChange={(event) => change(event.currentTarget.value)} />;
   return (
     <>
-      <input {...shared} type={secret ? "password" : "text"} data-comb={comb || undefined} autoComplete="off" spellCheck={false} list={kind === "Dropdown" ? list : undefined} value={text} onChange={(event) => change(event.currentTarget.value)} />
+      <input {...shared} type={secret ? "password" : "text"} dir={comb ? undefined : "auto"} data-comb={comb || undefined} autoComplete="off" spellCheck={false} list={kind === "Dropdown" ? list : undefined} value={text} onChange={(event) => change(event.currentTarget.value)} />
       {kind === "Dropdown" ? (
         <datalist id={list}>
           {options.map((one) => (

@@ -100,7 +100,7 @@ export function Lamp() {
     <section ref={section} className="lamp">
       <div className="lamp-text">
         <h2>It finds the boxes, so you don’t have to draw them.</h2>
-        <p>Open a PDF, or a photo of a form on paper. Lines, boxes and circles are measured, the words beside them become names, and every place to write in turns into a field.</p>
+        <p>Open a PDF, or a photo of a form on paper. Lines, boxes and circles are measured, and every place to write in turns into a field. If the page has text that can be read, as most PDFs do, the words beside a field become its name.</p>
         <p className="lamp-count" role="status">
           {seen ? t("{count} of {total} fields found", { count: fields(lit).length, total: fields(found).length }) : failed ? t("The sample page could not be read. Reload the page to try again.") : t("Reading the sample page…")}
         </p>

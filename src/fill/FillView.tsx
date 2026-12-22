@@ -1,15 +1,18 @@
 "use client";
 // Filling in a real PDF: its own pages, with working inputs where its fields
 // are, or all its questions in one list, which is kinder on a phone.
-import { ChevronDown, Download, FileText, List, Minus, Plus } from "lucide-react";
+import { ChevronDown, Download, FileText, List, PencilRuler } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { Signature } from "@/engine/fill";
 import { PdfInputError } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
 import { locale, plural, t } from "@/i18n";
-import { fileName, save, SendMenu, toast, useCommands } from "@/kit";
+import { fileName, type History, save, SendMenu, toast, useCommands } from "@/kit";
 import { PdfPage } from "@/lib/PdfPage";
 import { closePages } from "@/lib/pdfjs";
 import { useNear, useWide } from "@/lib/useWide";
+import { Undos, ZoomGroup } from "@/ui/BarParts";
+import { real, useZoom } from "@/ui/use-zoom";
 import { useLocale } from "@/use-locale";
 import { type Answering, idOf, isAnswered, isMissing, isOpen, type OpenForm, openForm, type Question } from "./form";
 import { FieldInput, type InputProps } from "./Inputs";
@@ -96,38 +99,58 @@ function FillList({ form, ...rest }: Omit<SheetProps, "page" | "width">) {
   );
 }
 
+const views = [
+  { list: false, icon: FileText, title: "As a page" },
+  { list: true, icon: List, title: "As a list" },
+];
+/** A page is not shown wider than this unless someone zooms in, so that most of it can be seen. */
+const wideEnough = 794;
+
 type Props = {
   bytes: Uint8Array;
   name: string;
-  answering: Answering;
-  change: (next: (before: Answering) => Answering) => void;
+  answers: History<Answering>;
   /** What stands at the start of the bar. */
   lead: ReactNode;
   /** More to do with the form, below the settings. */
   extra?: ReactNode;
+  /** The bar has other switches already, so the ones here are small. */
+  compact?: boolean;
+  /** Takes a file that cannot be opened back. If it does, nothing more has to be said here. */
+  refuse?: (reason: string) => boolean;
+  /** Opens the PDF where boxes can be put on it. */
+  edit?: () => void;
 };
 /** Fills the frame of a tool: its bar, its download, its desk and its settings. */
-export function FillView({ bytes, name, answering, change, lead, extra }: Props) {
+export function FillView({ bytes, name, answers, lead, extra, compact = false, refuse, edit }: Props) {
   useLocale();
-  const [form, setForm] = useState<OpenForm | null>(null);
+  const { value: answering, set: change } = answers;
+  const [opened, setForm] = useState<OpenForm | null>(null);
+  // While another file is being opened, the last one is off the desk.
+  const form = opened?.bytes === bytes ? opened : null;
   const [problem, setProblem] = useState("");
   const [asList, setAsList] = useState(false);
-  const [zoom, setZoom] = useState(100);
+  /** In percent of the real size, or nothing as long as the page fits. */
+  const [zoom, setZoom] = useState<number | null>(null);
   const [strict, setStrict] = useState(false);
   const [signing, setSigning] = useState<Question | null>(null);
   const [flatten, setFlatten] = useState(false);
   const [busy, setBusy] = useState(false);
   const [desk, setDesk] = useState<HTMLElement | null>(null);
   const wide = useWide(desk);
+  const refusal = useRef(refuse);
+  useEffect(() => {
+    refusal.current = refuse;
+  });
 
   useEffect(() => {
     let live = true;
-    let opened: OpenForm | undefined;
+    let mine: OpenForm | undefined;
     setProblem("");
     setStrict(false);
     openForm(bytes).then(
       (result) => {
-        opened = result;
+        mine = result;
         if (!live) return closePages(result.doc);
         setForm(result);
         // Boxes on a page are too small for thumbs. All questions in one column are not.
@@ -135,17 +158,30 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
       },
       (error) => {
         if (!live) return;
-        setForm(null);
-        setProblem(error instanceof PdfInputError ? t(error.message) : t("Could not open this PDF. Choose an intact, unencrypted document."));
+        const reason = error instanceof PdfInputError ? t(error.message) : t("Could not open this PDF. Choose an intact, unencrypted document.");
+        if (!refusal.current?.(reason)) setProblem(reason);
       },
     );
     return () => {
       live = false;
-      closePages(opened?.doc);
+      closePages(mine?.doc);
     };
   }, [bytes]);
 
-  const answer = useCallback((field: string, value: string[]) => change((before) => ({ ...before, answers: { ...before.answers, [field]: value } })), [change]);
+  const answer = useCallback(
+    (field: string, value: string[]) => {
+      toast.dismiss("missing");
+      change((before) => ({ ...before, answers: { ...before.answers, [field]: value } }), `answer-${field}`);
+    },
+    [change],
+  );
+  const signed = (field: string, signature: Signature | undefined) => {
+    toast.dismiss("missing");
+    change((before) => {
+      const { [field]: _old, ...signatures } = before.signatures;
+      return { ...before, signatures: signature ? { ...signatures, [field]: signature } : signatures };
+    });
+  };
   const questions = form?.questions.filter(isOpen) ?? [];
   const needed = questions.filter((one) => one.required);
   const missing = questions.filter((one) => isMissing(one, answering));
@@ -187,10 +223,15 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
   useCommands([
     { id: "save-filled", title: t("Save the filled form"), group: t("Fill in"), keys: "mod+s", run: finish, when: ready && !busy },
     { id: "next-empty", title: t("Go to the next empty box"), group: t("Fill in"), keys: "alt+n", run: next, when: empty.length > 0, whileWriting: true },
+    { id: "undo", title: t("Undo"), group: t("Fill in"), keys: "mod+z", run: answers.undo, when: answers.canUndo },
+    { id: "redo", title: t("Redo"), group: t("Fill in"), keys: ["mod+shift+z", "mod+y"], run: answers.redo, when: answers.canRedo },
   ]);
 
   const shared = { answering, answer, sign: setSigning, strict };
-  const width = Math.max(240, Math.round((Math.min(wide, 960) * zoom) / 100));
+  const widest = Math.max(1, ...(form?.pages.map((one) => one.width) ?? []));
+  const fit = Math.min(2, wide / widest, Math.max(real, wideEnough / widest));
+  const scale = zoom === null ? fit : (zoom / 100) * real;
+  useZoom(asList ? null : desk, ".fill-sheet", (scale / real) * 100, setZoom);
   const place = signing?.places[0];
   const signedPage = place && form ? form.pages[place.page] : undefined;
   const done = needed.length ? needed.length - missing.length : questions.length - empty.length;
@@ -200,27 +241,16 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
     <>
       <div className="work-bar">
         {lead}
-        <fieldset className="work-group work-switch" aria-label={t("Show the form")}>
-          <button type="button" aria-pressed={!asList} onClick={() => setAsList(false)}>
-            <FileText size={18} aria-hidden="true" />
-            As a page
-          </button>
-          <button type="button" aria-pressed={asList} onClick={() => setAsList(true)}>
-            <List size={18} aria-hidden="true" />
-            As a list
-          </button>
+        <fieldset className={compact ? "work-group work-icons" : "work-group work-switch"} aria-label={t("Show the form")}>
+          {views.map(({ list, icon: Icon, title }) => (
+            <button key={title} type="button" className={compact ? "icon-btn" : undefined} aria-pressed={asList === list} title={compact ? t(title) : undefined} onClick={() => setAsList(list)}>
+              <Icon size={18} aria-hidden="true" />
+              <span className={compact ? "unseen" : undefined}>{title}</span>
+            </button>
+          ))}
         </fieldset>
-        {asList ? null : (
-          <div className="work-group">
-            <button type="button" className="icon-btn" aria-label="Zoom out" title={t("Zoom out")} disabled={zoom <= 100} onClick={() => setZoom((now) => Math.max(100, now - 25))}>
-              <Minus size={18} aria-hidden="true" />
-            </button>
-            <output data-value="">{zoom}%</output>
-            <button type="button" className="icon-btn" aria-label="Zoom in" title={t("Zoom in")} disabled={zoom >= 250} onClick={() => setZoom((now) => Math.min(250, now + 25))}>
-              <Plus size={18} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        <Undos history={answers} />
+        {asList ? null : <ZoomGroup zoom={(scale / real) * 100} fits={zoom === null} set={setZoom} />}
       </div>
       <div className="work-main">
         <p className="work-progress">{ready ? progress : null}</p>
@@ -240,11 +270,19 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
             Opening PDF…
           </p>
         ) : !form.questions.length ? (
-          <p className="work-problem">This PDF has no boxes to fill in. The editor can look for them on the page and turn them into fields.</p>
+          <div className="work-problem">
+            <p>This PDF has no boxes to fill in. The editor can look for them on the page and turn them into fields.</p>
+            {edit ? (
+              <button type="button" className="btn btn-main" onClick={edit}>
+                <PencilRuler size={18} aria-hidden="true" />
+                Open it in the editor
+              </button>
+            ) : null}
+          </div>
         ) : asList ? (
           <FillList form={form} {...shared} />
         ) : wide ? (
-          form.pages.map((_, page) => <FillSheet key={`${page + 1}`} form={form} page={page} width={width} {...shared} />)
+          form.pages.map((size, page) => <FillSheet key={`${page + 1}`} form={form} page={page} width={Math.round(size.width * scale)} {...shared} />)
         ) : null}
       </div>
 
@@ -271,14 +309,7 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
           title={signing.title}
           aspect={(place.rect.w * signedPage.width) / Math.max(1, place.rect.h * signedPage.height)}
           value={answering.signatures[signing.name]}
-          onSign={(signature) =>
-            change((before) => {
-              const signatures = { ...before.signatures };
-              if (signature) signatures[signing.name] = signature;
-              else delete signatures[signing.name];
-              return { ...before, signatures };
-            })
-          }
+          onSign={(signature) => signed(signing.name, signature)}
           onClose={() => {
             const field = document.getElementById(idOf(signing));
             setSigning(null);

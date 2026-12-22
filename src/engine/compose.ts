@@ -33,6 +33,8 @@ export type Composed = Drawing & {
   asked: Partial<Record<Ask | "signedOn", string>>;
   /** Where the maker of the form signs it. */
   seal: Area;
+  /** The strip between the last field and the foot, where nothing is printed. */
+  free: Area;
   /** Where a click writes an email. */
   link?: Area & { to: string };
 };
@@ -45,7 +47,7 @@ const gap = 16;
 type Draft = { prints: Print[]; bars: Drawing["bars"]; fields: (Area & { kind: Control["kind"]; name: string; choices?: string; required?: boolean; ask?: keyof Composed["asked"] })[] };
 /** `air` is the space between the parts, `z` the size of the parts themselves. */
 type Fit = { air: number; z: number };
-function layout(plan: Plan, words: Words, measure: Measure, { air, z }: Fit): Draft & { seal: Area; foot: Area; full: boolean; font: number } {
+function layout(plan: Plan, words: Words, measure: Measure, { air, z }: Fit): Draft & { seal: Area; free: Area; foot: Area; full: boolean; font: number } {
   const { prints, bars, fields }: Draft = { prints: [], bars: [], fields: [] };
   const has = (ask: Ask) => plan.asks.includes(ask);
   const say = (text: string, x: number, y: number, w: number, size: number, more: Partial<Print> = {}): number => {
@@ -115,14 +117,14 @@ function layout(plan: Plan, words: Words, measure: Measure, { air, z }: Fit): Dr
   const back = { text: words.back, w: wide * 0.56, size: 10 * low };
   const tall = Math.max(58 * low, heightOf(back, measure) + 20);
   const top = page.height - edge - tall;
-  bars.push({ x: edge, y: top, w: wide, h: 1, faint: true }, { x: edge, y: top + tall, w: wide, h: 1, faint: true });
+  bars.push({ x: edge, y: top, w: wide, h: 1, faint: true });
   say(back.text, edge, top + 11, back.w, back.size);
   const seal = { x: edge + wide * 0.62, y: top + 4, w: wide * 0.38, h: tall - 23 * low };
   if (plan.signed) {
     bars.push({ x: seal.x, y: top + tall - 18 * low, w: seal.w, h: 0.8 });
     say(words.issued, seal.x, top + tall - 15 * low, seal.w, 8 * low);
   }
-  return { prints, bars, fields, seal, foot: { x: edge, y: top + 8, w: back.w, h: tall - 16 }, full: y > top - 4, font: Math.round(11 * Math.min(z, 1.3)) };
+  return { prints, bars, fields, seal, free: { x: edge, y, w: wide, h: Math.max(0, top - y) }, foot: { x: edge, y: top + 8, w: back.w, h: tall - 16 }, full: y > top - 4, font: Math.round(11 * Math.min(z, 1.3)) };
 }
 
 export function compose(plan: Plan, words: Words, measure: Measure, rtl = false): Composed {
@@ -147,5 +149,5 @@ export function compose(plan: Plan, words: Words, measure: Measure, rtl = false)
     controls.push({ ...newControl(controls.length + 1, 0, field.kind, g, controls, [], { name, place }), ...plain, name, choices: field.choices ?? "", required: field.required ?? false, align: rtl ? "right" : "left", typeface: "Courier", font: draft.font });
   }
   const to = plan.address.trim();
-  return { ...drawing, controls, asked, seal: flip(draft.seal), link: plan.back === "email" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? { ...flip(draft.foot), to: `mailto:${to}?subject=${encodeURIComponent(plan.title.trim() || words.untitled)}` } : undefined };
+  return { ...drawing, controls, asked, seal: flip(draft.seal), free: draft.free, link: plan.back === "email" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? { ...flip(draft.foot), to: `mailto:${to}?subject=${encodeURIComponent(plan.title.trim() || words.untitled)}` } : undefined };
 }

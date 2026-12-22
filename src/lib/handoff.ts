@@ -26,4 +26,4 @@ export async function take<P extends keyof Work>(page: P): Promise<Work[P] | und
 }
 
 /** Everything this site keeps on the device, for the privacy page. */
-export const saved = ["order", "editor-file", "editor", "fill", "collect", ...["editor", "collect", "fill"].map(key)] as const;
+export const saved = ["order", "editor-file", "editor", "fill-file", "fill", "collect", ...["editor", "collect", "fill"].map(key)] as const;

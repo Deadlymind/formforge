@@ -20,6 +20,8 @@ type Grip =
 const reach = 6;
 /** Below this a drag is a click with a shaky hand. */
 const shaky = 4;
+/** Fields that are smaller than this have one corner to pull at, or the corners would hide them. */
+const small = 34;
 
 type Props = {
   base: Base;
@@ -193,6 +195,7 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
         {here.map((control) => {
           const isChosen = chosen.includes(control.id);
           const box = toPoints(control, g);
+          const isSmall = Math.min(box.w, box.h) * scale < small && box.w * scale < 2 * small;
           const name = control.kind === "Label" ? control.value.replace(/\s+/g, " ").slice(0, 60) : control.kind === "Radio" ? `${control.name}: ${control.choices}` : control.name;
           return (
             <div key={control.id} className="field" data-kind={control.kind} data-chosen={isChosen || undefined} data-outline={control.outline || undefined} style={{ left: `${control.x}%`, top: `${control.y}%`, width: `${control.w}%`, height: `${control.h}%` }}>
@@ -216,12 +219,13 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
               {control.required ? <span className="field-needed" aria-hidden="true" /> : null}
               {only?.id === control.id && !tool
                 ? handles
-                    .filter((handle) => handle.length === 2 || (!isTick(control) && (handle === "e" || handle === "w" ? box.h * scale > 34 : box.w * scale > 60)))
+                    .filter((handle) => (isSmall ? handle === "se" : handle.length === 2 || (!isTick(control) && (handle === "e" || handle === "w" ? box.h * scale > small : box.w * scale > 60))))
                     .map((handle) => (
                       <span
                         key={handle}
                         className="field-handle"
                         data-at={handle}
+                        data-only={isSmall || undefined}
                         onPointerDown={(event) => {
                           if (event.button !== 0) return;
                           event.stopPropagation();

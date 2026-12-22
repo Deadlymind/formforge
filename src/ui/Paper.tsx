@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import { type Composed, compose, type Plan } from "@/engine/compose";
 import type { Signature } from "@/engine/fill";
+import { inkIn } from "@/engine/ink";
 import type { Control } from "@/engine/model";
 import { stacks } from "@/engine/paint";
 import { isRightToLeft, leading, type Measure, wrap } from "@/engine/text";
@@ -18,14 +19,15 @@ type Props = {
   /** What has been filled in, by the name of the field. */
   answers?: PaperAnswers;
   signature?: Signature;
+  /** What it shows, in words. Empty where the page only stands for something that is named beside it. */
   label: string;
 };
 
 /** A drawn or typed signature inside a box, the way the PDF gets it. */
 function Ink({ box, signature }: { box: { x: number; y: number; w: number; h: number }; signature: Signature }) {
   if ("path" in signature) {
-    const scale = Math.min((box.w * 0.94) / 1000, (box.h * 0.96) / signature.height);
-    return <path className="paper-ink" d={signature.path} transform={`translate(${box.x + box.w * 0.03} ${box.y + (box.h - signature.height * scale) / 2}) scale(${scale})`} />;
+    const { x, y, scale } = inkIn(box, signature.path);
+    return <path className="paper-ink" d={signature.path} transform={`translate(${x} ${y}) scale(${scale})`} />;
   }
   const size = Math.min(22, box.h * 0.6, (box.w * 0.92) / Math.max(1, signature.typed.length * 0.6));
   return (
@@ -49,7 +51,7 @@ function named(controls: readonly Control[]): { key: string; control: Control }[
 export function Paper({ composed, measure, seal, answers, signature, label }: Props) {
   const { width, height, controls, bars } = composed;
   return (
-    <svg className="paper" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} data-user-content="">
+    <svg className="paper" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} aria-hidden={!label} data-user-content="">
       {bars.map((bar, at) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the rules of a page have no other name
         <rect key={at} className={bar.faint ? "paper-rule paper-rule-faint" : "paper-rule"} width={bar.w} height={bar.h} style={{ transform: `translate(${bar.x}px, ${bar.y}px)` }} />

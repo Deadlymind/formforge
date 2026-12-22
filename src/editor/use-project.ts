@@ -7,9 +7,10 @@ import { PdfInputError } from "@/engine/model";
 import { locale, t } from "@/i18n";
 import { toast, useDraft, useHistory } from "@/kit";
 import { take } from "@/lib/handoff";
+import { newId } from "@/lib/id";
 import { closePages } from "@/lib/pdfjs";
 import { kindNames } from "@/lib/words";
-import { type Base, baseOf, type Form, lift, newId, openFile, pdfName, type Project, type Stored } from "./project";
+import { type Base, baseOf, type Form, lift, openFile, pdfName, type Project, type Stored } from "./project";
 
 export type Opened = { project: Project; form: Form; /** Look for places to fill in at once. */ look?: boolean; /** Which field to begin with. */ choose?: number };
 /** The fields that were left here, and which PDF they belong to. */
@@ -68,6 +69,7 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
       const mine = run.current;
       setOpening(name);
       setFailed(false);
+      for (const old of ["opened", "problem", "full"]) toast.dismiss(old);
       try {
         const opened = await work();
         if (mine !== run.current) {
@@ -92,7 +94,7 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
         return true;
       } catch (error) {
         if (mine !== run.current) return false;
-        toast.error(error instanceof PdfInputError ? t(error.message) : t("Unable to open this file."));
+        toast.error(error instanceof PdfInputError ? t(error.message) : t("Unable to open this file."), { id: "opened" });
         setFailed(!present.current.project);
         return false;
       } finally {
@@ -158,6 +160,8 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
 
   const change = useCallback(
     (next: (form: Form) => Form, label?: string) => {
+      // Whatever was wrong may be put right by this.
+      toast.dismiss("problem");
       setChanged(true);
       set(next, label);
     },

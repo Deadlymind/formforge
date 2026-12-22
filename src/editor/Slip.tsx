@@ -22,6 +22,7 @@ import {
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { type Align, type Alignment, choicesOf, type Control, countFields, display, fieldKinds, type Geometry, holdsText, isField, isTick, type Kind, numbered, type Problem, type Rect, smallest, toPercent, toPoints, type Typeface, typefaces } from "@/engine/model";
 import { plural, t } from "@/i18n";
+import { Growing } from "@/ui/Growing";
 import { kindLook } from "./kinds";
 
 /** Arrow keys move between round buttons here, and must not move the field on the page. */
@@ -134,7 +135,7 @@ function Question({ control, controls, edit, addButton, remove, choose }: Pick<S
               onChange={() => edit(ids, (each) => ({ ...each, value: each.id === one.id ? "checked" : "" }))}
               onClick={() => (one.value ? edit(ids, (each) => ({ ...each, value: "" })) : undefined)}
             />
-            <input className="slip-answer" value={one.choices} maxLength={120} aria-label={t("Answer {number}", { number: group.indexOf(one) + 1 })} data-user-content="" onFocus={() => (one.id === control.id ? undefined : choose([one.id]))} onChange={(event) => {
+            <input className="slip-answer" value={one.choices} maxLength={120} dir="auto" aria-label={t("Answer {number}", { number: group.indexOf(one) + 1 })} data-user-content="" onFocus={() => (one.id === control.id ? undefined : choose([one.id]))} onChange={(event) => {
               const choices = event.currentTarget.value;
               edit([one.id], (each) => ({ ...each, choices }), `choices-${one.id}`);
             }} />
@@ -216,7 +217,7 @@ function Contents({ control, edit }: { control: Control; edit: SlipProps["edit"]
       <div className="slip-row">
         <label className="cell">
           <span>Choices, one on each line</span>
-          <textarea rows={Math.min(8, Math.max(3, choices.split("\n").length))} value={choices} data-user-content="" onChange={(event) => set({ choices: event.currentTarget.value }, `choices-${id}`)} />
+          <textarea rows={Math.min(8, Math.max(3, choices.split("\n").length))} value={choices} dir="auto" data-user-content="" onChange={(event) => set({ choices: event.currentTarget.value }, `choices-${id}`)} />
         </label>
         <label className="cell">
           <span>Initial choice</span>
@@ -245,9 +246,9 @@ function Contents({ control, edit }: { control: Control; edit: SlipProps["edit"]
       <label className="cell">
         <span>Initial text</span>
         {kind === "Paragraph" ? (
-          <textarea rows={3} value={value} maxLength={4000} data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
+          <textarea rows={3} value={value} maxLength={4000} dir="auto" data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
         ) : (
-          <input value={value} maxLength={2000} data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
+          <input value={value} maxLength={2000} dir="auto" data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
         )}
       </label>
       <label className="cell">
@@ -330,7 +331,7 @@ export function Slip(props: SlipProps) {
       <div className="slip">
         <Head number={count}>
           <div className="slip-title">
-            <h2>{plural(count, "{count} field on this form", "{count} fields on this form")}</h2>
+            <h2>{kept ? plural(count, "{count} field added", "{count} fields added") : plural(count, "{count} field on this form", "{count} fields on this form")}</h2>
           </div>
         </Head>
         <div className="slip-row">
@@ -350,7 +351,7 @@ export function Slip(props: SlipProps) {
     const real = chosen.filter(isField);
     return (
       <div className="slip">
-        <Head number={`${chosen.length}×`}>
+        <Head number={chosen.length}>
           <div className="slip-title">
             <h2>{t("{count} fields chosen", { count: chosen.length })}</h2>
           </div>
@@ -390,7 +391,7 @@ export function Slip(props: SlipProps) {
         <Head number={<Icon size={30} strokeWidth={2.25} />}>
           <label className="cell slip-name">
             <span>Printed text</span>
-            <textarea rows={2} value={control.value} maxLength={2000} data-user-content="" onChange={(event) => {
+            <textarea rows={2} value={control.value} maxLength={2000} dir="auto" data-user-content="" onChange={(event) => {
               const { value } = event.currentTarget;
               edit(ids, (one) => ({ ...one, value }), `value-${control.id}`);
             }} />
@@ -412,10 +413,7 @@ export function Slip(props: SlipProps) {
       <Head number={numbered(controls).get(control.id)}>
         <label className={wrong ? "cell cell-bad slip-name" : "cell slip-name"}>
           <span>{control.kind === "Radio" ? t("The question") : t("Field name")}</span>
-          <input id="field-name" value={control.name} maxLength={90} data-user-content="" aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? "slip-wrong" : undefined} onChange={(event) => {
-            const name = event.currentTarget.value;
-            edit(same, (one) => ({ ...one, name }), `name-${same[0]}`);
-          }} />
+          <Growing id="field-name" value={control.name} maxLength={90} data-user-content="" aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? "slip-wrong" : undefined} set={(name) => edit(same, (one) => ({ ...one, name }), `name-${same[0]}`)} />
         </label>
       </Head>
       {wrong ? (

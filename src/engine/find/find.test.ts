@@ -63,7 +63,7 @@ describe("the finder", () => {
     const { marks, angle } = readPixels(photograph(drawing, 1240, -0.02), drawing.width);
     expect(angle).toBeCloseTo(-0.02, 2);
     const printed = drawing.prints.map((one) => ({ text: one.text, x: one.x, y: one.y + one.size * 0.25, w: Math.min(one.w, measureText(one.text, one.size, "Helvetica", one.bold)), h: one.size * 0.72 }));
-    expect(said(suggest({ marks, words: printed })).toSorted()).toEqual(wanted.toSorted());
+    expect(said(suggest({ marks, words: printed }))).toEqual(wanted);
   });
 
   it("reads a form in Arabic from the right", () => {

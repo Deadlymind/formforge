@@ -17,6 +17,7 @@
   --band: #16402f;
   --on-band: #dbeadc;
   --band-soft: #a9c8b2;
+  --pressed: rgb(22 64 47 / 0.14);
 
   --sans: var(--font-text), "Segoe UI", system-ui, sans-serif;
   --type: var(--font-typed), "Courier New", Courier, monospace;
@@ -49,6 +50,7 @@
   --band: #0a1912;
   --on-band: #e1f0e3;
   --band-soft: #a5c3ad;
+  --pressed: rgb(225 240 227 / 0.14);
   color-scheme: dark;
 }
 
@@ -64,6 +66,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scroll-padding-top: 84px;
+  -webkit-tap-highlight-color: transparent;
 }
 body {
   min-height: 100dvh;
@@ -102,6 +105,11 @@ button {
 }
 :disabled {
   cursor: not-allowed;
+}
+/* What is pressed answers at once. */
+button:active:not(:disabled),
+:is(.top, .menu, .foot, .finish) a:active {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
 }
 ul,
 ol {
@@ -203,14 +211,17 @@ p {
   flex: none;
 }
 .btn:hover:not(:disabled) {
-  background: var(--ground-deep);
+  background-color: var(--ground-deep);
 }
 .btn-main {
   background: var(--ink);
   color: var(--ground);
 }
 .btn-main:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 86%, var(--ground));
+  background-color: color-mix(in srgb, var(--ink) 86%, var(--ground));
+}
+.btn-main:active:not(:disabled) {
+  background-image: linear-gradient(rgb(127 163 140 / 0.35) 0 100%);
 }
 .btn:disabled {
   border-color: var(--line);
@@ -244,7 +255,7 @@ p {
   color: inherit;
 }
 .icon-btn:hover:not(:disabled) {
-  background: var(--ground-deep);
+  background-color: var(--ground-deep);
 }
 .icon-btn:disabled {
   color: var(--line);
@@ -288,8 +299,21 @@ p {
   overflow: hidden;
   resize: none;
 }
-.cell select {
-  padding-inline-start: 6px;
+/* The arrow of a list is drawn, so that it stands at the same distance from the edge everywhere. */
+select:not([data-language], [multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 1.9em;
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position:
+    right 0.98em center,
+    right 0.65em center;
+  background-size: 0.34em 0.34em;
+  background-repeat: no-repeat;
+}
+[dir="rtl"] select:not([data-language], [multiple], [size]) {
+  background-position:
+    left 0.65em center,
+    left 0.98em center;
 }
 .cell select option {
   background: var(--field);

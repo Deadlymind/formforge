@@ -1,6 +1,7 @@
 // What is open in the editor: the PDF below, and the fields that lie on it.
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { type Control, type Geometry, maxBytes, PdfInputError } from "@/engine/model";
+import { newId } from "@/lib/id";
 import { isPicture, pictureToPdf } from "@/lib/picture";
 import { openPages } from "@/lib/pdfjs";
 
@@ -44,8 +45,6 @@ export async function lift(bytes: Uint8Array): Promise<{ base: Base; controls: C
   const { bytes: rest, controls } = await adopt(bytes);
   return { base: (await baseOf(rest)).base, controls };
 }
-
-export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Reads a PDF or a picture. Forms that were made here come with their fields. */
 export async function openFile(file: File): Promise<{ project: Project; form: Form; /** Nothing on it yet, so it is worth looking for boxes. */ bare: boolean }> {

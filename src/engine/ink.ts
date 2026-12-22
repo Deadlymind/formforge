@@ -69,5 +69,36 @@ export function outline(stroke: Stroke, thick = 11): string {
   return `M${short(left[0].x)} ${short(left[0].y)}${run(left)}L${short(left[left.length - 1].x)} ${short(left[left.length - 1].y)}L${short(back[0].x)} ${short(back[0].y)}${run(back)}L${short(back[back.length - 1].x)} ${short(back[back.length - 1].y)}Z${dot(first.x, first.y, half[0])}${dot(end.x, end.y, last)}`;
 }
 
+/** Small marks are not blown up: the frame is never narrower or lower than this. */
+const least = { w: 640, h: 190 };
+/** The part of a pad that has ink on it, with a little air around it, so that a signature fills the box it is put into. */
+export function inkFrame(path: string): { x: number; y: number; w: number; h: number } {
+  const across: number[] = [];
+  const down: number[] = [];
+  for (const [, letter, rest] of path.matchAll(/([MLQA])([^A-Z]*)/g)) {
+    const numbers = rest.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    if (letter === "A") {
+      const [, tall, , , , x, y] = numbers;
+      across.push(x);
+      down.push(y - tall, y + tall);
+    } else for (const [at, number] of numbers.entries()) (at % 2 ? down : across).push(number);
+  }
+  if (!across.length || !down.length) return { x: 0, y: 0, ...least };
+  // Long signatures have more points than a function takes arguments.
+  const ends = (list: readonly number[]) => list.reduce(([low, high], one) => [Math.min(low, one), Math.max(high, one)], [list[0], list[0]]);
+  const [left, right] = ends(across);
+  const [top, bottom] = ends(down);
+  const w = Math.max(least.w, right - left + 16);
+  const h = Math.max(least.h, bottom - top + 16);
+  return { x: (left + right - w) / 2, y: (top + bottom - h) / 2, w, h };
+}
+
+/** Where the corner of the pad has to lie, and how large it is drawn, so that its ink fits into a box. */
+export function inkIn(box: { x: number; y: number; w: number; h: number }, path: string): { x: number; y: number; scale: number } {
+  const frame = inkFrame(path);
+  const scale = Math.min((box.w * 0.94) / frame.w, (box.h * 0.94) / frame.h);
+  return { x: box.x + box.w * 0.03 - frame.x * scale, y: box.y + (box.h - frame.h * scale) / 2 - frame.y * scale, scale };
+}
+
 /** A whole signature as one path. */
 export const signaturePath = (strokes: readonly Stroke[], thick?: number): string => strokes.map((stroke) => outline(stroke, thick)).join("");

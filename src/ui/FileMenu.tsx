@@ -21,7 +21,9 @@ export function FileMenu({ name, title, actions }: { name: string; title: string
   return (
     <div className="file-cell">
       <button ref={button} type="button" popoverTarget={id} className="file-button">
-        <span data-user-content="">{name}</span>
+        <span dir="auto" data-user-content="">
+          {name}
+        </span>
         <span className="unseen">{title}</span>
         <ChevronDown size={18} aria-hidden="true" />
       </button>

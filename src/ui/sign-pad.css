@@ -5,9 +5,16 @@
 .sign-ink,
 .sign-typed {
   width: 100%;
-  min-height: 56px;
+  aspect-ratio: var(--aspect);
   border: 1.5px solid var(--ink);
   background-color: var(--field);
+}
+/* A finger needs more room than a mouse. */
+@media (max-width: 560px) {
+  .sign-ink,
+  .sign-typed {
+    aspect-ratio: min(var(--aspect), 2);
+  }
 }
 .sign-ink {
   cursor: crosshair;

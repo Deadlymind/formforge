@@ -10,7 +10,7 @@ import "./sign-pad.css";
 type Props = {
   value: Signature | undefined;
   onChange: (value: Signature | undefined) => void;
-  /** Width divided by height, so that the ink fits where it will be printed. */
+  /** Width divided by height, about the shape of the box it will be printed in. A phone makes it taller, to give a finger room. */
   aspect: number;
   /** What the pad says to screen readers: "Your signature". */
   label: string;
@@ -24,10 +24,23 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
   const [live, setLive] = useState("");
   const stroke = useRef<InkPoint[]>([]);
   const field = useRef<HTMLInputElement>(null);
-  const height = Math.round(1000 / aspect);
+  const [shape, setShape] = useState(aspect);
+  const height = Math.round(1000 / shape);
   const path = value && "path" in value ? value.path : "";
   // A pad of another shape shows the same ink in the middle of its height.
   const drawnFor = value && "path" in value ? value.height : height;
+
+  // The pen has to land where the ink is drawn, whatever shape the style sheet gives the pad.
+  const pad = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const sheet = pad.current;
+    if (!sheet || typing) return;
+    const watcher = new ResizeObserver(([{ contentRect: { width, height: tall } }]) => {
+      if (width && tall) setShape(width / tall);
+    });
+    watcher.observe(sheet);
+    return () => watcher.disconnect();
+  }, [typing]);
 
   const wantsFocus = useRef(autoFocus);
   useEffect(() => {
@@ -61,15 +74,16 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
           autoComplete="name"
           placeholder={t("Type your name")}
           onChange={(event) => onChange(event.currentTarget.value ? { typed: event.currentTarget.value } : undefined)}
-          style={{ aspectRatio: String(aspect) }}
+          style={{ "--aspect": aspect } as React.CSSProperties}
         />
       ) : (
         <svg
+          ref={pad}
           className="sign-ink"
           viewBox={`0 0 1000 ${height}`}
           role="img"
           aria-label={path ? t("{label}: signed", { label }) : t("{label}: empty", { label })}
-          style={{ aspectRatio: String(aspect) }}
+          style={{ "--aspect": aspect } as React.CSSProperties}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.preventDefault();

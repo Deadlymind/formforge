@@ -51,6 +51,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   const [stamped, setStamped] = useState<unknown>(null);
   const [today, setToday] = useState("");
   const isStamped = stamped === composed;
+  const { free, height } = composed;
   const fromIdea = order.source === "idea";
 
   useEffect(() => {
@@ -213,7 +214,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
         <div className="order-paper" data-stamped={isStamped}>
           <Paper composed={composed} measure={browserPen.measure} seal={order.signature} label={t("The form you are making: {name}", { name: title })} />
           {isStamped ? (
-            <p className="stamp" data-user-content="">
+            <p className="stamp" data-user-content="" style={{ top: `${((free.y + free.h / 2) * 100) / height}%` }}>
               <strong>{t("Issued")}</strong>
               <span>{today}</span>
             </p>

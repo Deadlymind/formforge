@@ -99,8 +99,8 @@ export function FieldList({ controls, pages, page, chosen, choose, goTo, change,
           <span className="list-number">{numberOf(control)}</span>
           <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
           <span className="list-text">
-            <span>{isLabel ? control.value : isRadio ? control.choices || t("no answer yet") : control.name || t("no name yet")}</span>
-            {isRadio ? <small>{control.name}</small> : null}
+            <span dir="auto">{isLabel ? control.value : isRadio ? control.choices || t("no answer yet") : control.name || t("no name yet")}</span>
+            {isRadio ? <small dir="auto">{control.name}</small> : null}
           </span>
           {control.required ? (
             <span className="list-needed" title={t("Required")}>

@@ -3,7 +3,7 @@
 import { LockKeyhole, Menu, Moon, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { LanguageMenu } from "@/app/language";
 import { Kit, LoadoutButton } from "@/kit";
 import { pages, site } from "./info";
@@ -16,9 +16,24 @@ function PageLinks({ route }: { route: string }) {
   return pages.map(({ href, title }) => (
     <a key={href} href={href} aria-current={route === href ? "page" : undefined}>
       <span className="page-box" aria-hidden="true" />
-      {title}
+      <span>{title}</span>
     </a>
   ));
+}
+
+/** Whether the names of the pages are too long for the header. The menu has them then. */
+function useTight(nav: RefObject<HTMLElement | null>): boolean {
+  const [tight, setTight] = useState(false);
+  useEffect(() => {
+    const names = nav.current;
+    if (!names) return;
+    const watcher = new ResizeObserver(() => setTight(names.scrollWidth > names.clientWidth + 1));
+    watcher.observe(names);
+    // They get longer or shorter in another language.
+    for (const link of names.children) watcher.observe(link);
+    return () => watcher.disconnect();
+  }, [nav]);
+  return tight;
 }
 
 function ThemeButton() {
@@ -34,6 +49,8 @@ function ThemeButton() {
 function Contents({ children }: { children: React.ReactNode }) {
   const route = usePathname().replace(/\/?$/, "/");
   const menu = useRef<HTMLDivElement>(null);
+  const names = useRef<HTMLElement>(null);
+  const tight = useTight(names);
   // A link in the menu leads to another page. The menu does not come along.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
   useEffect(() => {
@@ -44,17 +61,17 @@ function Contents({ children }: { children: React.ReactNode }) {
       <a href="#content" className="skip">
         Skip to content
       </a>
-      <header className="top">
+      <header className="top" data-tight={tight || undefined}>
         <a href="/" className="brand" translate="no">
           <img src="/icon.svg" alt="" width={30} height={30} />
-          {site.name}
+          <span>{site.name}</span>
         </a>
-        <nav className="tabs" aria-label="Pages">
+        <nav ref={names} className="tabs" aria-label="Pages">
           <PageLinks route={route} />
         </nav>
         <button type="button" className="menu-button" popoverTarget="page-menu">
           <Menu size={20} aria-hidden="true" />
-          Menu
+          <span>Menu</span>
         </button>
         <div className="top-tools">
           <LanguageMenu />

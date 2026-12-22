@@ -23,12 +23,13 @@ import {
   StandardFonts,
 } from "pdf-lib";
 import { defaultAppearance, dress, fontBook, hex, ink, isUnseen, registerFont } from "./appearance";
+import { inkIn } from "./ink";
 import { type Geometry, type Rect, toPoints } from "./model";
 import { geometryOf, userPoint } from "./page";
 import { type FormField, inherited, loadPdf, readForm, textOf } from "./read";
 import { isWestern, type Pen, plainPen } from "./text";
 
-/** A drawn signature as a path on a sheet 1000 wide and \`height\` tall, or a name that was typed. */
+/** A drawn signature as a path on a pad 1000 wide and `height` tall, or a name that was typed. */
 export type Signature = { path: string; height: number } | { typed: string };
 export type Answers = Readonly<Record<string, readonly string[]>>;
 export type FillOptions = {
@@ -49,9 +50,8 @@ export const penInk = rgb(0.08, 0.12, 0.36);
 export async function drawSignature(doc: PDFDocument, page: PDFPage, g: Geometry, rect: Rect, signature: Signature, pen: Pen = plainPen): Promise<void> {
   const box = toPoints(rect, g);
   if ("path" in signature) {
-    const scale = Math.min((box.w * 0.94) / 1000, (box.h * 0.96) / signature.height);
-    const at = userPoint(box.x + box.w * 0.03, box.y + (box.h - signature.height * scale) / 2, g);
-    page.drawSvgPath(signature.path, { ...at, scale, color: penInk, borderWidth: 0, rotate: degrees(g.rotation) });
+    const { x, y, scale } = inkIn(box, signature.path);
+    page.drawSvgPath(signature.path, { ...userPoint(x, y, g), scale, color: penInk, borderWidth: 0, rotate: degrees(g.rotation) });
     return;
   }
   const text = signature.typed.trim();

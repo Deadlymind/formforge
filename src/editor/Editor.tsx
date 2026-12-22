@@ -8,12 +8,14 @@ import { browserPen } from "@/engine/paint";
 import { type Answering, nothing } from "@/fill/form";
 import { FillView } from "@/fill/FillView";
 import { locale, plural, rtl, t } from "@/i18n";
-import { fileName, save, SendMenu, toast, useCommands, useIntake } from "@/kit";
+import { fileName, save, SendMenu, toast, useCommands, useHistory, useIntake } from "@/kit";
 import { pictureTypes } from "@/lib/picture";
 import { useWide } from "@/lib/useWide";
+import { Undos, ZoomGroup } from "@/ui/BarParts";
 import { FileMenu } from "@/ui/FileMenu";
+import { real, useZoom } from "@/ui/use-zoom";
 import { useLocale } from "@/use-locale";
-import { PageGroup, Undos, ViewSwitch, ZoomGroup } from "./Bar";
+import { PageGroup, ViewSwitch } from "./Bar";
 import { FieldList } from "./FieldList";
 import { kindLook } from "./kinds";
 import { type Around, anotherButton, asKind, copied, makeField, placeAt, takeSketches } from "./make";
@@ -26,15 +28,12 @@ import { KindTools } from "./Tools";
 import { type Sketch, useFinder } from "./use-finder";
 import { useNudge, useWayBack } from "./use-nudge";
 import { type Opened, useProject } from "./use-project";
-import { useZoom } from "./use-zoom";
 import "@/ui/work.css";
 import "./editor.css";
 
 /** On a phone one of these stands below the page. */
 type Panel = "add" | "fields" | "edit";
 
-/** Pixels for every point when the page is shown in its real size. */
-const real = 4 / 3;
 /** Small pages are not blown up beyond this. */
 const widest = 2;
 const isPhone = () => matchMedia("(max-width: 699px)").matches;
@@ -50,7 +49,8 @@ export function Editor() {
   const [panel, setPanel] = useState<Panel | null>(null);
   /** The finished PDF, while someone tries it out. */
   const [trial, setTrial] = useState<Uint8Array | null>(null);
-  const [answering, setAnswering] = useState<Answering>(nothing);
+  const answers = useHistory<Answering>(nothing);
+  const { reset: resetAnswers } = answers;
   const [looking, setLooking] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Whether the form has been refused once. From then on it says what is wrong. */
@@ -66,10 +66,10 @@ export function Editor() {
     setDrag(null);
     setZoom(null);
     setTrial(null);
-    setAnswering(nothing);
+    resetAnswers(nothing);
     setStrict(false);
     setLooking(!!look);
-  }, []);
+  }, [resetAnswers]);
   const { project, base, form, change, open, openBlank, openExample, adopt, opening, failed, savedAt, refused } = useProject(lang, looking, onOpen);
   const { controls } = form.value;
   const find = useFinder(base, controls, () => {
@@ -94,7 +94,7 @@ export function Editor() {
 
   const fit = g && wide ? Math.min(widest, wide / display(g).width) : real;
   const scale = zoom === null ? fit : (zoom / 100) * real;
-  useZoom(desk, (scale / real) * 100, setZoom);
+  useZoom(desk, ".sheet", (scale / real) * 100, setZoom);
 
   /** Brings a field into view once its page is there. */
   const wanted = useRef<number | null>(null);
@@ -361,8 +361,8 @@ export function Editor() {
         <FillView
           bytes={trial}
           name={project.name}
-          answering={answering}
-          change={setAnswering}
+          answers={answers}
+          compact
           lead={lead}
           extra={<p className="note">This is how the finished form behaves for the people who get it. What you type here is not kept in the form itself.</p>}
         />
@@ -473,7 +473,8 @@ export function Editor() {
           toPage={toPage}
           setKind={(kind) => edit(chosen, (one) => asKind(one, kind, all))}
         />
-        <SendMenu like={{ name: outName, type: "application/pdf" }} make={send} className="btn btn-small" disabled={!hasFields || busy} />
+        {/* It knows which app this is only after the first drawing, so it is not part of the page that the server sends. */}
+        {base ? <SendMenu like={{ name: outName, type: "application/pdf" }} make={send} className="btn btn-small" disabled={!hasFields || busy} /> : null}
         <p className="note" data-user-content="">
           {refused ? t("This browser refuses to store anything, so download the form before you leave.") : savedAt ? t("Kept in this browser at {time}", { time: new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(savedAt) }) : null}
         </p>

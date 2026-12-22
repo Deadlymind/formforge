@@ -36,7 +36,7 @@ export function useWayBack(from: string, to: () => HTMLElement | null): void {
     const press = (event: KeyboardEvent) => {
       const { target, key } = event;
       if (!(target instanceof HTMLElement) || event.isComposing || !target.closest(from)) return;
-      if (key !== "Escape" && !(key === "Enter" && target instanceof HTMLInputElement && !["checkbox", "radio"].includes(target.type))) return;
+      if (key !== "Escape" && !(key === "Enter" && target.matches(".growing, input:not([type='checkbox'], [type='radio'])"))) return;
       const field = present.current();
       if (!field) return;
       event.preventDefault();

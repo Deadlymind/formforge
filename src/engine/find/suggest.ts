@@ -1,6 +1,7 @@
 // Decides which lines and boxes of a page are places to write in, and what they
 // should be called. It looks at a page the way a person does: a box with nothing
 // in it, a line with a word in front of it, a square beside a sentence.
+import { readingOrder } from "../model";
 import { along, type Box, inside, joinLines, type Line, type Marks, shared, type Word } from "./marks";
 import { german, isNeeded, nameFrom, no, signs, yes } from "./words";
 
@@ -265,7 +266,8 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
 
   addTicks(ticks, text, cells, spoken, add);
   const settled = found.filter((one) => !taken.some((box) => shared(one, box) > 0.35)).filter((one, index, list) => !list.slice(0, index).some((other) => shared(one, other) > 0.45));
-  return settled.sort((a, b) => a.y - b.y || a.x - b.x);
+  // Boxes in one row of a scan are never quite level. They are still read as a row.
+  return readingOrder(settled);
 }
 
 type Within = (cell: Box) => Word[];

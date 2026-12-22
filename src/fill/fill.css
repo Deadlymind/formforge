@@ -55,6 +55,9 @@
   resize: none;
 }
 .fill-field > select {
+  padding-inline-end: 1.7em;
+}
+.fill-field > select:is([multiple], [size]) {
   padding-inline: 0;
 }
 .fill-field > input[data-comb] {

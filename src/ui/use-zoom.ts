@@ -6,10 +6,12 @@ import { useEffect, useRef } from "react";
 export const lowest = 50;
 export const highest = 250;
 export const steps = [50, 75, 100, 125, 150, 200, 250] as const;
+/** Pixels for every point of a page that is shown in its real size. */
+export const real = 4 / 3;
 const limit = (zoom: number) => Math.max(lowest, Math.min(highest, zoom));
 
-/** `zoom` is in percent. `set` gets the new one. */
-export function useZoom(element: HTMLElement | null, zoom: number, set: (zoom: number) => void): void {
+/** `pages` finds the pages inside the element. `zoom` is in percent. `set` gets the new one. */
+export function useZoom(element: HTMLElement | null, pages: string, zoom: number, set: (zoom: number) => void): void {
   const present = useRef({ zoom, set });
   useEffect(() => {
     present.current = { zoom, set };
@@ -21,13 +23,15 @@ export function useZoom(element: HTMLElement | null, zoom: number, set: (zoom: n
       const before = present.current.zoom;
       const after = limit(next);
       if (Math.abs(after - before) < 0.5) return;
-      const sheet = element.querySelector(".sheet")?.getBoundingClientRect();
+      const all = [...element.querySelectorAll(pages)];
+      const page = all.find((one) => one.getBoundingClientRect().bottom >= y) ?? all.at(-1);
+      const box = page?.getBoundingClientRect();
       present.current.set(after);
-      if (!sheet) return;
-      const share = { x: (x - sheet.left) / sheet.width, y: (y - sheet.top) / sheet.height };
+      if (!page || !box) return;
+      const share = { x: (x - box.left) / box.width, y: (y - box.top) / box.height };
       requestAnimationFrame(() => {
-        const now = element.querySelector(".sheet")?.getBoundingClientRect();
-        if (now) element.scrollBy(now.left + share.x * now.width - x, now.top + share.y * now.height - y);
+        const now = page.getBoundingClientRect();
+        element.scrollBy(now.left + share.x * now.width - x, now.top + share.y * now.height - y);
       });
     };
     const wheel = (event: WheelEvent) => {
@@ -58,5 +62,5 @@ export function useZoom(element: HTMLElement | null, zoom: number, set: (zoom: n
       element.removeEventListener("touchmove", pinch);
       element.removeEventListener("touchend", up);
     };
-  }, [element]);
+  }, [element, pages]);
 }

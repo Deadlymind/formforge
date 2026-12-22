@@ -184,18 +184,16 @@ export function newControl(id: number, page: number, kind: Kind, g: Geometry, co
  * The order in which people read: down the page, and along each row. `rtl` reads
  * rows from the right. Fields belong to one row when they overlap by half.
  */
-export function readingOrder(controls: readonly Control[], rtl = false): Control[] {
-  const rows: { page: number; top: number; bottom: number; items: Control[] }[] = [];
-  for (const control of [...controls].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)) {
+export function readingOrder<Item extends Rect & { page?: number }>(items: readonly Item[], rtl = false): Item[] {
+  const rows: { page: number; top: number; bottom: number; items: Item[] }[] = [];
+  for (const item of [...items].sort((a, b) => (a.page ?? 0) - (b.page ?? 0) || a.y - b.y || a.x - b.x)) {
+    const page = item.page ?? 0;
     const row = rows.findLast((one) => {
-      const shared = Math.min(one.bottom, control.y + control.h) - Math.max(one.top, control.y);
-      return one.page === control.page && shared >= Math.min(one.bottom - one.top, control.h) / 2;
+      const shared = Math.min(one.bottom, item.y + item.h) - Math.max(one.top, item.y);
+      return one.page === page && shared >= Math.min(one.bottom - one.top, item.h) / 2;
     });
-    if (row) {
-      row.items.push(control);
-    } else {
-      rows.push({ page: control.page, top: control.y, bottom: control.y + control.h, items: [control] });
-    }
+    if (row) row.items.push(item);
+    else rows.push({ page, top: item.y, bottom: item.y + item.h, items: [item] });
   }
   return rows.flatMap((row) => row.items.sort((a, b) => (rtl ? b.x + b.w - (a.x + a.w) : a.x - b.x)));
 }

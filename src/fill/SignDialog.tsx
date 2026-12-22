@@ -24,7 +24,7 @@ export function SignDialog({ title, aspect, value, onSign, onClose }: Props) {
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <SignPad value={signature} onChange={setSignature} aspect={Math.max(2.4, Math.min(6, aspect))} label={t("Your signature")} />
+      <SignPad value={signature} onChange={setSignature} aspect={Math.max(2.4, Math.min(4.2, aspect))} label={t("Your signature")} />
       <footer>
         <button
           type="button"

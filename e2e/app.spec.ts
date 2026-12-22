@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, rgb, StandardFonts } from "pdf-lib";
 import { png, type Sample } from "./samples";
 import { overflow, settle, shoot, sizes, watch } from "./site";
 
@@ -143,7 +143,7 @@ test.describe("the form on the home page", () => {
     await drag(page, pad, [30, 40], [140, 20]);
     await drag(page, pad, [120, 20], [220, 50]);
     await expect(page.locator(".order-paper path.paper-ink")).toHaveCount(1);
-    await page.getByRole("radio", { name: "On paper" }).check();
+    await page.getByRole("radio", { name: "On paper", exact: true }).check();
     await page.getByLabel("Where to?").fill("the harbour office");
     await expect(page.locator(".order-paper svg")).toContainText("the harbour office");
     await shoot(page, "app-home-signed");
@@ -434,12 +434,17 @@ test("fills in a form with the keyboard alone, and keeps it over a reload", asyn
   await expect(name).toBeVisible({ timeout: 25_000 });
   await tabTo(page, name);
   await page.keyboard.type("Ada Finch");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(name).toHaveValue("");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(name).toHaveValue("Ada Finch");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(toasts(page)).toContainText("3 required boxes are still empty");
   await shoot(page, "app-fill-gaps");
   // The first of them has the focus already.
   await expect(page.getByRole("textbox", { name: "Email address" })).toBeFocused();
   await page.keyboard.type("ada@example.com");
+  await expect(toasts(page)).not.toContainText("still empty");
   await tabTo(page, page.getByRole("radio", { name: "What are you bringing?: Pumpkin" }));
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("radio", { name: "What are you bringing?: marrow" })).toBeChecked();
@@ -467,6 +472,40 @@ test("fills in a form with the keyboard alone, and keeps it over a reload", asyn
   expect(form.getRadioGroup("What are you bringing?").getSelected()).toBe("marrow");
   expect(form.getCheckBox("I have read the rules and will keep to them").isChecked()).toBe(true);
   expect(form.getTextField("Signature").isReadOnly()).toBe(true);
+});
+
+test("goes back to the last form when another one cannot be filled in", async ({ page }) => {
+  await page.goto("/fill/");
+  await expect(page.getByRole("textbox", { name: "Full name" })).toBeVisible({ timeout: 25_000 });
+  await pick(page, await rowing("rowing.pdf"));
+  const rower = page.getByRole("textbox", { name: "Rower" });
+  await rower.fill("Ada Finch");
+  await page.getByRole("combobox", { name: "Size of boat" }).selectOption("Four");
+  await pick(page, { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("These are notes, not a PDF.") });
+  await expect(toasts(page)).toContainText("Could not open this PDF. Choose an intact, unencrypted document.");
+  await expect(rower).toHaveValue("Ada Finch");
+  // Another form takes its place, and gives it back.
+  await pick(page, await rowing("second.pdf", { name: "Ben" }));
+  await expect(rower).toHaveValue("Ben");
+  await toasts(page).getByRole("button", { name: "Go back to rowing.pdf" }).click();
+  await expect(rower).toHaveValue("Ada Finch");
+  // The page is made larger and smaller, and fits again.
+  const sheet = page.locator(".fill-sheet");
+  const wide = async () => (await sheet.boundingBox())?.width ?? 0;
+  const before = await wide();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(wide).toBeGreaterThan(before);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect.poll(wide).toBe(before);
+  // Its answers stay when it goes on to the editor, and a page without fields leads there as well.
+  const letter = await PDFDocument.create();
+  letter.addPage([300, 300]).drawRectangle({ x: 40, y: 200, width: 200, height: 26, borderWidth: 1, borderColor: rgb(0, 0, 0) });
+  await pick(page, asPdf("letter.pdf", await letter.save()));
+  await expect(page.getByText(/^This PDF has no boxes to fill in\./)).toBeVisible();
+  await shoot(page, "app-fill-none");
+  await page.getByRole("button", { name: "Open it in the editor" }).click();
+  await page.waitForURL("**/editor/");
+  await expect(page.getByText("The finder sees 1 more place to fill in.")).toBeVisible({ timeout: 25_000 });
 });
 
 test.describe("collecting", () => {
@@ -644,6 +683,15 @@ test("fits every window from a wide screen to a small phone", async ({ page }) =
       if (name === "collect") await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
       await settle(page, 500);
       for (const found of await overflow(page)) wide.push(`${width} ${route}: ${found}`);
+      // The names of the pages stand in the header wherever they have room, and no tool runs into the footer.
+      if (width >= 1024) await expect(page.getByRole("navigation", { name: "Pages" }), `the pages at ${width}`).toBeVisible();
+      else await expect(page.getByRole("button", { name: "Menu" }), `the menu at ${width}`).toBeVisible();
+      const over = await page.evaluate(() => {
+        const tool = document.querySelector(".work")?.getBoundingClientRect();
+        const foot = document.querySelector("footer")?.getBoundingClientRect();
+        return tool && foot ? Math.round(tool.bottom - foot.top) : 0;
+      });
+      if (over > 1) wide.push(`${width} ${route}: the tool lies ${over} pixels over the footer`);
       await shoot(page, `app-${width}-${name}`);
     }
   }

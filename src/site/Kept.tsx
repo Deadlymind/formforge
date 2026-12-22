@@ -16,9 +16,9 @@ function described({ key, value }: Entry): { title: string; detail: string } {
   const title =
     key === "order"
       ? t("The form on the home page")
-      : key === "editor" || key === "editor-file"
+      : key === "editor-file"
         ? t("The PDF in the editor")
-        : key === "fill"
+        : key === "fill-file"
           ? t("The form you are filling in")
           : key === "collect"
             ? t("The forms you collected")
@@ -47,8 +47,8 @@ export function Kept() {
       },
     });
   };
-  // The fields of the editor and the file below them are one thing to people.
-  const shown = entries?.filter((one) => one.key !== "editor") ?? [];
+  // A file and what was written into it are one thing to people.
+  const shown = entries?.filter((one) => one.key !== "editor" && one.key !== "fill") ?? [];
   return (
     <>
       {shown.length ? (

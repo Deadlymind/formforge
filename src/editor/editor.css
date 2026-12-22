@@ -22,21 +22,24 @@
 }
 .kind-tools button {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 9px;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
-  min-height: 48px;
-  padding: 6px 10px;
+  min-height: 56px;
+  padding: 6px 4px;
   background: var(--ground);
-  font-size: 0.93rem;
+  font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.15;
+  text-align: center;
   overflow-wrap: anywhere;
 }
 .kind-tools button svg {
   flex: none;
 }
-.kind-tools button:hover:not(:disabled) {
+.kind-tools button:hover:not(:disabled, [aria-pressed="true"]) {
   background: var(--ground-deep);
 }
 .kind-tools button[aria-pressed="true"] {
@@ -143,7 +146,10 @@
   flex: 1;
   min-width: 0;
 }
+/* A name in another script than the page is cut at its own end, and stands beside its number all the same. */
 .list-text > * {
+  justify-self: start;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -243,7 +249,7 @@
   background: var(--ground);
 }
 .desk-note p {
-  flex: 1 1 220px;
+  flex: 1 1 160px;
   line-height: 1.35;
   font-size: 0.98rem;
 }
@@ -440,6 +446,10 @@
   position: absolute;
   inset: -7px;
 }
+/* The only one of a small field stands beside it. */
+.field-handle[data-only] {
+  margin: 2px;
+}
 .field-handle[data-at*="n"] {
   top: 0;
 }
@@ -581,7 +591,7 @@
   font-size: 1.16rem;
   line-height: 1.2;
 }
-.slip-name :is(input, textarea) {
+.slip-name textarea {
   min-height: 38px;
   font-size: 1.16rem;
   font-weight: 700;
@@ -628,7 +638,7 @@
 .slip-four,
 .slip-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   background: var(--line);
 }
@@ -648,9 +658,9 @@
   color: var(--stamp);
 }
 .slip-ticks {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
   padding: 4px 10px;
 }
 .slip-row > .cell + .slip-ticks {
@@ -728,16 +738,10 @@
 }
 .page-group select {
   min-height: 38px;
-  padding-inline: 8px;
+  padding-inline-start: 10px;
   border: 1px solid var(--line);
-  background: var(--field);
+  background-color: var(--field);
   font-variant-numeric: tabular-nums;
-}
-.work-build .work-bar {
-  flex-wrap: wrap;
-}
-.work-build .work-bar > * {
-  min-height: 54px;
 }
 
 /* On smaller screens the page keeps its room: the kinds stand above it, and the
@@ -746,8 +750,6 @@
   .work-build {
     display: grid;
     grid-template: "strip strip" auto "bar main" auto "kinds kinds" auto "desk side" minmax(0, 1fr) "desk list" minmax(160px, 30%) / minmax(0, 1fr) 288px;
-    height: calc(100dvh - 58px);
-    min-height: 560px;
   }
   .work-tools {
     display: contents;
@@ -757,12 +759,8 @@
     grid-template-columns: repeat(8, 1fr);
   }
   .kind-tools button {
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    padding: 6px 4px;
+    min-height: 52px;
     font-size: 0.86rem;
-    text-align: center;
   }
   .list {
     grid-area: list;
@@ -778,9 +776,30 @@
   .work-build .work-main {
     position: static;
     display: grid;
+    align-items: stretch;
     padding: 0;
     border-top: 0;
     border-bottom: 1.5px solid var(--ink);
+  }
+}
+@media (max-width: 999px) {
+  .work-build {
+    height: calc(100dvh - 58px);
+    min-height: 560px;
+  }
+  /* The number of the page belongs to the name of the file. */
+  .work-build .work-bar > :not(.file-cell, .page-group) {
+    order: 1;
+  }
+  .work-bar:has(.page-group) .file-cell {
+    flex-basis: calc(100% - 210px);
+  }
+  .work-build .page-group {
+    flex: 1 0 auto;
+    justify-content: center;
+    border-inline-start: 1px solid var(--line);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
   }
 }
 
@@ -808,27 +827,24 @@
   .work-build .work-bar > * {
     min-height: 46px;
   }
-  .work-build .file-cell {
+  .work-build .work-bar .file-cell {
     flex: 1 1 0;
     min-width: 45%;
-    border-bottom: 1px solid var(--line);
   }
   .work-build .work-group:not(.work-switch) {
     border-bottom: 1px solid var(--line);
   }
   .work-build .work-switch {
-    order: 1;
+    order: 2;
     flex: 1 1 40%;
   }
   .work-build .work-switch > button {
     min-height: 46px;
   }
   .work-build .page-group {
-    order: 2;
+    order: 3;
+    flex: none;
     border: 0;
-  }
-  .work-build .zoom-group {
-    display: none;
   }
   .desk-area {
     flex: 1 1 0;
