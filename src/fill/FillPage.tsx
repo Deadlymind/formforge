@@ -1,10 +1,11 @@
 "use client";
 // For people who were sent a form: open it, fill it in, sign it, save a copy.
-import { FileUp, PencilRuler, RotateCcw } from "lucide-react";
+import { FileUp, History, PencilRuler, RotateCcw } from "lucide-react";
 import { t } from "@/i18n";
 import { toast, useCommands, useIntake } from "@/kit";
 import { hand } from "@/lib/handoff";
 import { FileMenu } from "@/ui/FileMenu";
+import { SavedNote } from "@/ui/SavedNote";
 import { useLocale } from "@/use-locale";
 import { FillView } from "./FillView";
 import { usePaper } from "./use-paper";
@@ -12,7 +13,7 @@ import "@/ui/work.css";
 
 export function FillPage() {
   const lang = useLocale();
-  const { paper, failed, answers, isBlank, open, refuse, clear } = usePaper(lang);
+  const { paper, failed, answers, isBlank, goBack, open, accept, refuse, clear, draft } = usePaper(lang);
   const intake = useIntake({ accept: ".pdf", dropText: t("Drop the form to fill it in"), onFiles: ([file]) => void open(file) });
   const edit = () => {
     if (!paper) return;
@@ -44,14 +45,17 @@ export function FillPage() {
           bytes={paper.bytes}
           name={paper.name}
           answers={answers}
+          accept={accept}
           refuse={refuse}
           edit={edit}
+          extra={<SavedNote draft={draft} />}
           lead={
             <FileMenu
               name={paper.name}
               title={t("What to do with this file")}
               actions={[
                 { icon: FileUp, title: t("Open another form"), run: intake.pick },
+                ...(goBack ? [{ icon: History, title: t("Go back to {name}", { name: goBack.name }), run: goBack.run }] : []),
                 { icon: RotateCcw, title: t("Clear all answers"), run: clear, disabled: isBlank },
                 { icon: PencilRuler, title: t("Change the form in the editor"), run: edit },
               ]}

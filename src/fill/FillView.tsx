@@ -115,13 +115,15 @@ type Props = {
   extra?: ReactNode;
   /** The bar has other switches already, so the ones here are small. */
   compact?: boolean;
+  /** Hears that the file is open. */
+  accept?: () => void;
   /** Takes a file that cannot be opened back. If it does, nothing more has to be said here. */
   refuse?: (reason: string) => boolean;
   /** Opens the PDF where boxes can be put on it. */
   edit?: () => void;
 };
 /** Fills the frame of a tool: its bar, its download, its desk and its settings. */
-export function FillView({ bytes, name, answers, lead, extra, compact = false, refuse, edit }: Props) {
+export function FillView({ bytes, name, answers, lead, extra, compact = false, accept, refuse, edit }: Props) {
   useLocale();
   const { value: answering, set: change } = answers;
   const [opened, setForm] = useState<OpenForm | null>(null);
@@ -137,9 +139,9 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
   const [busy, setBusy] = useState(false);
   const [desk, setDesk] = useState<HTMLElement | null>(null);
   const wide = useWide(desk);
-  const refusal = useRef(refuse);
+  const verdict = useRef({ accept, refuse });
   useEffect(() => {
-    refusal.current = refuse;
+    verdict.current = { accept, refuse };
   });
 
   useEffect(() => {
@@ -152,13 +154,14 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
         mine = result;
         if (!live) return closePages(result.doc);
         setForm(result);
+        verdict.current.accept?.();
         // Boxes on a page are too small for thumbs. All questions in one column are not.
         if (matchMedia("(max-width: 640px)").matches) setAsList(result.questions.length > 0);
       },
       (error) => {
         if (!live) return;
         const reason = error instanceof PdfInputError ? t(error.message) : t("Could not open this PDF. Choose an intact, unencrypted document.");
-        if (!refusal.current?.(reason)) setProblem(reason);
+        if (!verdict.current.refuse?.(reason)) setProblem(reason);
       },
     );
     return () => {

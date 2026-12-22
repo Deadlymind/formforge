@@ -29,8 +29,6 @@ export type Project = {
 };
 /** What can be undone. */
 export type Form = { controls: Control[]; /** Whether the fields of the PDF have been taken over. */ lifted: boolean };
-/** What is stored while someone works. */
-export type Stored = { id: string; name: string; bytes: Uint8Array; example?: string };
 
 export const pdfName = (name: string) => `${name.replace(/\.(?:pdf|png|jpe?g|webp)$/i, "").trim() || "form"}.pdf`;
 

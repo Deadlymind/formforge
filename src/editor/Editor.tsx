@@ -1,8 +1,8 @@
 "use client";
 // The editor: a PDF on the desk with its fields on it, beside it all fields in
 // the order of the Tab key, and a slip with everything about the chosen one.
-import { Download, FilePlus2, FileUp, ListOrdered, PencilRuler, SlidersHorizontal, SquarePlus, Umbrella } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, FilePlus2, FileUp, History, ListOrdered, PencilRuler, SlidersHorizontal, SquarePlus, Umbrella } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Alignment, arrange, byPage, type Control, constrain, countFields, display, insert, isField, isTick, type Kind, maxFields, PdfInputError, type Problem, type Rect, readingOrder, toPercent, toPoints, transfer, validate } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
 import { readsFromRight } from "@/engine/text";
@@ -15,6 +15,7 @@ import { pictureTypes } from "@/lib/picture";
 import { useWide } from "@/lib/useWide";
 import { Undos, ZoomGroup } from "@/ui/BarParts";
 import { FileMenu } from "@/ui/FileMenu";
+import { SavedNote } from "@/ui/SavedNote";
 import { real, useZoom } from "@/ui/use-zoom";
 import { useLocale } from "@/use-locale";
 import { PageGroup, ViewSwitch } from "./Bar";
@@ -71,7 +72,7 @@ export function Editor() {
     setStrict(false);
     setLooking(!!look);
   }, [resetAnswers]);
-  const { project, base, form, change, open, openBlank, openExample, adopt, opening, failed, savedAt, refused } = useProject(lang, looking, onOpen);
+  const { project, base, form, change, goBack, open, openBlank, openExample, adopt, opening, failed, draft } = useProject(lang, looking, onOpen);
   const { controls } = form.value;
   const find = useFinder(base, controls, () => {
     setLooking(false);
@@ -114,13 +115,18 @@ export function Editor() {
     [wanted.current] = ids;
     if (first.page !== at) setPage(first.page);
   };
-  /** Puts the cursor into the name of the chosen field, once its slip is there. */
-  const nameIt = () =>
-    requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".slip-name :is(input, textarea)");
-      field?.focus({ preventScroll: true });
-      field?.select();
-    });
+  /** Puts the cursor into the name of the chosen field. */
+  const nameIt = () => {
+    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".slip-name :is(input, textarea)");
+    field?.focus({ preventScroll: true });
+    field?.select();
+  };
+  // A new field is named at once. Its slip is there before the next key is pressed, so no letter gets lost.
+  const unnamed = useRef(false);
+  useLayoutEffect(() => {
+    if (unnamed.current) nameIt();
+    unnamed.current = false;
+  });
   const goTo = (next: number) => {
     setPage(Math.max(0, Math.min(pages.length - 1, next)));
     setChosen([]);
@@ -142,7 +148,7 @@ export function Editor() {
     setChosen(made.map((one) => one.id));
     if (made.length === 1) wanted.current = made[0].id;
     if (made[0].page !== at) setPage(made[0].page);
-    if (name && hasMouse()) nameIt();
+    unnamed.current = name && hasMouse();
   };
   const addByKey = (kind: Kind) => {
     if (g && !isFull()) add([makeField(kind, at, all, undefined, picked[0])], { name: true });
@@ -328,6 +334,7 @@ export function Editor() {
           { icon: FileUp, title: t("Open a file"), run: intake.pick },
           { icon: FilePlus2, title: t("Start with an empty page"), run: () => void openBlank() },
           { icon: Umbrella, title: t("Open the example"), run: () => void openExample() },
+          ...(goBack ? [{ icon: History, title: t("Go back to {name}", { name: goBack.name }), run: goBack.run }] : []),
         ]}
       />
       <ViewSwitch trying={!!trial} set={(on) => void tryOut(on)} disabled={!base || busy} />
@@ -430,7 +437,7 @@ export function Editor() {
               controls={shown}
               chosen={chosen}
               choose={setChosen}
-              open={() => (isPhone() ? setPanel("edit") : nameIt())}
+              open={() => (isPhone() ? setPanel("edit") : requestAnimationFrame(nameIt))}
               tool={tool}
               preview={setDrag}
               place={(places) => place(places)}
@@ -479,11 +486,8 @@ export function Editor() {
           toPage={toPage}
           setKind={(kind) => edit(chosen, (one) => asKind(one, kind, all))}
         />
-        {/* It knows which app this is only after the first drawing, so it is not part of the page that the server sends. */}
-        {base ? <SendMenu like={{ name: outName, type: "application/pdf" }} make={send} className="btn btn-small" disabled={!hasFields || busy} /> : null}
-        <p className="note" data-user-content="">
-          {refused ? t("This browser refuses to store anything, so download the form before you leave.") : savedAt ? t("Kept in this browser at {time}", { time: new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(savedAt) }) : null}
-        </p>
+        <SendMenu like={{ name: outName, type: "application/pdf" }} make={send} className="btn btn-small" disabled={!hasFields || busy} />
+        <SavedNote draft={draft} />
       </aside>
 
       <div className="work-main">

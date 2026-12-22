@@ -149,14 +149,17 @@ it("keeps rows of letter boxes together", () => {
   expect(suggest({ marks, words: [{ text: "Postcode", x: 40, y: 88, w: 50, h: 7 }] }).map((one) => one.cells)).toEqual([7, 7]);
 });
 
-it("is done with a page full of lines in a moment", () => {
+it("is done with a page full of lines or dots in a moment", () => {
   const paper = noMarks(595, 842);
   for (let at = 0; at < 200; at += 1) paper.down.push({ from: 10, to: 830, at: 10 + at * 2.83, thick: 0.2 });
   for (let at = 0; at < 280; at += 1) paper.across.push({ from: 10, to: 580, at: 10 + at * 2.83, thick: 0.2 });
   const prices = tableOf(Array.from({ length: 12 }, (_, at) => `No ${at}`), Array.from({ length: 34 }, (_, at) => `Row ${at}`));
   const full = Array.from({ length: 12 * 34 }, (_, at) => ({ text: "4.20", x: 174 + (at % 12) * 33, y: 126 + Math.floor(at / 12) * 20, w: 18, h: 7 }));
+  const plot = noMarks(595, 842);
+  for (let at = 0; at < 40_000; at += 1) plot.rounds.push({ x: (at * 37) % 580, y: (at * 61) % 830, w: 7, h: 7 });
   const from = performance.now();
   suggest({ marks: paper, words: [] });
+  suggest({ marks: plot, words: [] });
   expect(suggest({ marks: prices.marks, words: [...prices.words, ...full] })).toEqual([]);
   // It took minutes once. The limit is generous, for slow machines.
   expect(performance.now() - from).toBeLessThan(3000);

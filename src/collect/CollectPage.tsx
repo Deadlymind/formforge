@@ -13,6 +13,7 @@ import { Answer, lengthOf } from "@/ui/Answer";
 import { Undos } from "@/ui/BarParts";
 import { edges } from "@/ui/edges";
 import { FileMenu } from "@/ui/FileMenu";
+import { SavedNote } from "@/ui/SavedNote";
 import { useLocale } from "@/use-locale";
 import { Tally } from "./Tally";
 import "@/ui/answers.css";
@@ -93,7 +94,8 @@ export function CollectPage() {
   const [looked, setLooked] = useState(false);
   const { set, reset } = pile;
   const work = useMemo(() => (isExample || !replies.length ? null : { replies }), [isExample, replies]);
-  const { ready: isRestored, savedAt, forget } = useDraft<{ replies: Returned[] }>("collect", work, reset);
+  const draft = useDraft<{ replies: Returned[] }>("collect", work, reset);
+  const { ready: isRestored, savedAt, forget } = draft;
   // A table that was emptied is still empty on the next visit.
   useEffect(() => {
     if (isRestored && !work && savedAt !== null) void forget();
@@ -313,6 +315,7 @@ export function CollectPage() {
           Copy the table
         </button>
         <SendMenu like={{ name: "answers.csv", type: "text/csv" }} make={() => [new File([csv(",")], `${t("answers")}.csv`, { type: "text/csv" })]} className="btn btn-small" disabled={!ready} />
+        <SavedNote draft={draft} />
       </aside>
     </section>
   );

@@ -6,16 +6,29 @@ import { fieldsFrom } from "@/engine/find/take";
 import { PdfInputError } from "@/engine/model";
 import { locale, t } from "@/i18n";
 import { toast, useDraft, useHistory } from "@/kit";
+import { fileOf, type Stored, useFile } from "@/lib/files";
 import { take } from "@/lib/handoff";
 import { newId } from "@/lib/id";
 import { closePages } from "@/lib/pdfjs";
 import { useSettled } from "@/lib/settled";
 import { kindNames } from "@/lib/words";
-import { type Base, baseOf, type Form, lift, openFile, pdfName, type Project, type Stored } from "./project";
+import type { Safe } from "@/ui/SavedNote";
+import { type Base, baseOf, type Form, lift, openFile, pdfName, type Project } from "./project";
 
-export type Opened = { project: Project; form: Form; /** Look for places to fill in at once. */ look?: boolean; /** Which field to begin with. */ choose?: number };
-/** The fields that were left here, and which PDF they belong to. */
-type Left = Form & { id: string; looking: boolean };
+export type Opened = {
+  project: Project;
+  form: Form;
+  /** Look for places to fill in at once. */
+  look?: boolean;
+  /** Which field to begin with. */
+  choose?: number;
+  /** Someone has worked on it already, so it is no mere example any more. */
+  worked?: boolean;
+};
+/** `looking` says whether the places that the finder saw are on the page. */
+type Work = { file: Stored; form: Form; looking: boolean };
+/** What is written at every pause. The PDF itself is kept beside it. */
+type Left = Form & { id: string; name: string; looking: boolean };
 const empty: Form = { controls: [], lifted: false };
 /** So many fields of the example are made. The rest waits in pencil. */
 const begun = 5;
@@ -29,8 +42,17 @@ async function example(): Promise<Opened> {
   const controls = fieldsFrom(found, 0, base.pages[0], [], [], kindNames()).slice(0, begun);
   return { project: { id: newId(), name, base, example: spoken }, form: { controls, lifted: false }, look: true, choose: controls.at(-2)?.id };
 }
+async function bring({ file, form, looking }: Work): Promise<Opened> {
+  const { base } = await baseOf(file.bytes);
+  const lifted = form.lifted ? (await lift(file.bytes)).base : undefined;
+  return { project: { id: file.id, name: file.name, example: file.example, base, lifted }, form, look: looking, worked: true };
+}
+async function recall({ id, controls, lifted, looking }: Left): Promise<Work | undefined> {
+  const file = await fileOf("editor", id);
+  return file && { file, form: { controls, lifted }, looking };
+}
+const storedFrom = ({ id, name, base, example: spoken }: Project): Stored => ({ id, name, bytes: base.bytes, example: spoken });
 
-/** `looking` says whether the places that the finder saw are on the page, so that they return with the draft. */
 export function useProject(lang: string, looking: boolean, onOpen: (opened: Opened) => void) {
   const [project, setProject] = useState<Project | null>(null);
   const form = useSettled(useHistory<Form>(empty), "taken");
@@ -39,29 +61,14 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
   const [failed, setFailed] = useState(false);
   /** False while the example is as it was. */
   const [changed, setChanged] = useState(false);
+  /** What was on the desk before, if there was some work in it. */
+  const [earlier, setEarlier] = useState<Work | null>(null);
   const run = useRef(0);
   const { reset, set } = form;
-  const present = useRef({ project, form: form.value, changed, onOpen });
+  const present = useRef({ project, form: form.value, changed, looking, onOpen });
   useEffect(() => {
-    present.current = { project, form: form.value, changed, onOpen };
+    present.current = { project, form: form.value, changed, looking, onOpen };
   });
-
-  const worth = !!project && (changed || !project.example);
-  const file = useMemo<Stored | null>(() => (project && worth ? { id: project.id, name: project.name, bytes: project.base.bytes, example: project.example } : null), [project, worth]);
-  const work = useMemo<Left | null>(() => (project && worth ? { id: project.id, looking, ...form.value } : null), [project, worth, looking, form.value]);
-  const left = useRef<{ file?: Stored; work?: Left }>({});
-  const fileDraft = useDraft<Stored>("editor-file", file, (value) => {
-    left.current.file = value;
-  });
-  const workDraft = useDraft<Left>("editor", work, (value) => {
-    left.current.work = value;
-  });
-
-  const bring = useCallback(async (stored: Stored, before: Form, look = false): Promise<Opened> => {
-    const { base } = await baseOf(stored.bytes);
-    const lifted = before.lifted ? (await lift(stored.bytes)).base : undefined;
-    return { project: { id: stored.id, name: stored.name, example: stored.example, base, lifted }, form: before, look };
-  }, []);
 
   /** Runs one opening at a time. The last one wins, however long the others take. */
   const start = useCallback(
@@ -75,23 +82,25 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
         const opened = await work();
         if (mine !== run.current) {
           closePages(opened.project.base.doc);
+          closePages(opened.project.lifted?.doc);
           return false;
         }
-        const { project: old, form: oldForm, changed: wasChanged } = present.current;
+        const { project: old, form: oldForm, changed: wasChanged, looking: wasLooking } = present.current;
         // The page that is on show lets go of the old PDF first.
         setTimeout(() => {
           closePages(old?.base.doc);
           closePages(old?.lifted?.doc);
         }, 400);
         setProject(opened.project);
-        setChanged(quiet);
+        setChanged(!!opened.worked);
         reset(opened.form);
         present.current.onOpen(opened);
         // Nothing gets lost by opening something else.
         if (old && !quiet && (wasChanged || !old.example) && oldForm.controls.length) {
-          const stored: Stored = { id: old.id, name: old.name, bytes: old.base.bytes, example: old.example };
-          toast(t("Opened {name}", { name: opened.project.name }), { id: "opened", action: { label: t("Go back to {name}", { name: old.name }), onClick: () => void start(old.name, () => bring(stored, oldForm)) } });
-        }
+          const before = { file: storedFrom(old), form: oldForm, looking: wasLooking };
+          setEarlier(before);
+          toast(t("Opened {name}", { name: opened.project.name }), { id: "opened", action: { label: t("Go back to {name}", { name: old.name }), onClick: () => void start(old.name, () => bring(before)) } });
+        } else setEarlier((one) => (one?.file.id === opened.project.id ? null : one));
         return true;
       } catch (error) {
         if (mine !== run.current) return false;
@@ -102,7 +111,7 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
         if (mine === run.current) setOpening(null);
       }
     },
-    [bring, reset],
+    [reset],
   );
 
   const open = useCallback(
@@ -122,18 +131,43 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
     [start],
   );
   const openExample = useCallback(() => start("", example), [start]);
+  /** Goes on with work that was kept here. */
+  const resume = useCallback(
+    (left: Left) =>
+      start(
+        left.name,
+        async () => {
+          const work = await recall(left);
+          if (!work) throw new Error("The PDF of this work is gone.");
+          return bring(work);
+        },
+        { quiet: true },
+      ),
+    [start],
+  );
+
+  const worth = !!project && (changed || !project.example);
+  const work = useMemo<Left | null>(() => (project && worth ? { id: project.id, name: project.name, looking, ...form.value } : null), [project, worth, looking, form.value]);
+  const file = useMemo(() => (project && worth ? storedFrom(project) : null), [project, worth]);
+  const isFileRefused = useFile("editor", file);
+  const left = useRef<Left | null>(null);
+  const started = useRef(false);
+  const { ready, savedAt, pending, refused } = useDraft<Left>("editor", work, (stored) => {
+    // On opening it waits for its turn. Later it is the version of another tab, and someone has asked for it.
+    if (started.current) void resume(stored);
+    else left.current = stored;
+  });
 
   // The first thing to see: what was sent here, then what was left here, then the example.
-  const ready = fileDraft.ready && workDraft.ready;
-  const started = useRef(false);
   useEffect(() => {
     if (!ready || started.current) return;
     started.current = true;
-    const { file: stored, work: before } = left.current;
-    const same = before?.id === stored?.id ? before : undefined;
-    const old = stored ? { stored, before: same ? { controls: same.controls, lifted: same.lifted } : empty, look: !!same?.looking } : null;
-    const offer = () => {
-      if (old?.before.controls.length) toast(t("Your earlier form is still here."), { id: "opened", action: { label: t("Go back to {name}", { name: old.stored.name }), onClick: () => void start(old.stored.name, () => bring(old.stored, old.before, old.look), { quiet: true }) } });
+    const before = left.current;
+    const offer = async () => {
+      const own = before?.controls.length ? await recall(before) : undefined;
+      if (!own) return;
+      setEarlier(own);
+      toast(t("Your earlier form is still here."), { id: "opened", action: { label: t("Go back to {name}", { name: own.file.name }), onClick: () => void start(own.file.name, () => bring(own)) } });
     };
     void take("editor").then(async (handed) => {
       // Another app may have sent a file already.
@@ -142,10 +176,10 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
         const done = "file" in handed ? await open(handed.file) : await start(handed.name, async () => ({ project: { id: newId(), name: pdfName(handed.name), base: (await baseOf(handed.bytes)).base }, form: { controls: handed.controls, lifted: false } }));
         if (done) return offer();
       }
-      if (old && (await start(old.stored.name, () => bring(old.stored, old.before, old.look), { quiet: true }))) return;
+      if (before && (await resume(before))) return;
       if (!present.current.project) await openExample();
     });
-  }, [ready, bring, open, openExample, start]);
+  }, [ready, open, openExample, resume, start]);
 
   // The example speaks the language of the page until someone begins to work on it.
   useEffect(() => {
@@ -176,5 +210,7 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
     change((now) => ({ lifted: true, controls: [...controls, ...now.controls.map((one, at) => ({ ...one, id: controls.length + at + 1 }))] }));
   };
   const base: Base | null = project ? (form.value.lifted && project.lifted ? project.lifted : project.base) : null;
-  return { project, base, form, change, open, openBlank, openExample, adopt, opening, failed, savedAt: workDraft.savedAt, refused: workDraft.refused || fileDraft.refused };
+  const goBack = earlier && { name: earlier.file.name, run: () => void start(earlier.file.name, () => bring(earlier)) };
+  const draft: Safe = { savedAt, pending, refused: refused || isFileRefused };
+  return { project, base, form, change, goBack, open, openBlank, openExample, adopt, opening, failed, draft };
 }

@@ -61,8 +61,9 @@ export function phrases(words: readonly Word[], mirror = false): Word[] {
 
 const near = 3;
 const isSame = (a: Box, b: Box) => shared(a, b) > 0.6 && Math.min(a.w * a.h, b.w * b.h) > 0.6 * Math.max(a.w * a.h, b.w * b.h);
-/** With more cells than this, a page is graph paper or a drawing, and not a form. */
+/** With more of a kind than this, a page is graph paper or a drawing, and not a form. */
 const most = 3000;
+const few = <One>(list: One[]): One[] => (list.length > most ? [] : list);
 /** The smallest rectangles that lines enclose: the cells of a table, and boxes. */
 export function cellsOf(across: readonly Line[], down: readonly Line[]): Box[] {
   if (across.length > most / 2 || down.length > most / 2) return [];
@@ -131,9 +132,9 @@ function combs(cells: readonly Box[]): { run: Box; cells: Box[] }[] {
 
 type Search = { marks: Marks; words: readonly Word[]; /** Places that are taken already. */ taken?: readonly Box[] };
 /** The places to write in, in the order in which they are read. */
-export function suggest(search: Search): Found[] {
-  const { marks, words, taken = [] } = search;
-  if (!readsFromRight(words.map((one) => one.text))) return spot(search, false);
+export function suggest({ marks: all, words, taken = [] }: Search): Found[] {
+  const marks: Marks = { ...all, across: few(all.across), down: few(all.down), ticks: few(all.ticks), rounds: few(all.rounds), patches: few(all.patches) };
+  if (!readsFromRight(words.map((one) => one.text))) return spot({ marks, words, taken }, false);
   // In Arabic, words stand on the other side of their boxes. In a mirror they stand where the rules expect them.
   const { width } = marks;
   const flip = <T extends Box>(one: T): T => ({ ...one, x: width - one.x - one.w });
@@ -148,7 +149,7 @@ export function suggest(search: Search): Found[] {
   return spot({ marks: turned, words: words.map(flip), taken: taken.map(flip) }, true).map(flip);
 }
 
-function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
+function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found[] {
   const { width, height } = marks;
   const text = phrases(words, mirror);
   const isGerman = german.test(text.map((one) => one.text).join(" "));

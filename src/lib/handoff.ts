@@ -2,6 +2,8 @@
 // this browser, and is taken out as soon as the other page has it.
 import type { Control } from "@/engine/model";
 import { readKey, removeKey, writeKey } from "@/kit";
+import { asideOf } from "@/kit/keep";
+import { drawerOf } from "./files";
 
 export type Work = {
   editor: { file: File } | { name: string; bytes: Uint8Array; controls: Control[] };
@@ -31,4 +33,4 @@ export async function take<P extends keyof Work>(page: P): Promise<Work[P] | und
 }
 
 /** Everything this site keeps on the device, for the privacy page. */
-export const saved = ["order", "editor-file", "editor", "fill-file", "fill", "collect", ...["editor", "collect", "fill"].map(key)] as const;
+export const saved: readonly string[] = [...["order", "editor", "fill", "collect"].flatMap((name) => [name, asideOf(name)]), drawerOf("editor"), drawerOf("fill"), ...["editor", "collect", "fill"].map(key)];

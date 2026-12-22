@@ -4,27 +4,22 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { plural, t } from "@/i18n";
 import { readableSize, readKey, removeKey, toast, writeKey } from "@/kit";
+import { type Drawer, drawerOf } from "@/lib/files";
 import { saved } from "@/lib/handoff";
 import { useLocale } from "@/use-locale";
 
 type Entry = { key: string; value: unknown };
-type Saved = { value?: { name?: string; bytes?: Uint8Array; replies?: unknown[] } };
+type Line = { title: string; detail?: string };
 
-/** What each stored thing is, in words. */
-function described({ key, value }: Entry): { title: string; detail: string } {
-  const { name, bytes, replies } = (value as Saved).value ?? {};
-  const title =
-    key === "order"
-      ? t("The form on the home page")
-      : key === "editor-file"
-        ? t("The PDF in the editor")
-        : key === "fill-file"
-          ? t("The form you are filling in")
-          : key === "collect"
-            ? t("The forms you collected")
-            : t("Work on its way to another page");
-  const detail = replies ? plural(replies.length, "{count} form", "{count} forms") : [name, bytes ? readableSize(bytes.length) : ""].filter(Boolean).join(", ");
-  return { title, detail };
+const files = (drawer: unknown, title: string): Line[] => (drawer as Drawer).map(({ file }) => ({ title, detail: `${file.name}, ${readableSize(file.bytes.length)}` }));
+/** What a stored thing is, in words. A file and what was written into it are one thing to people. */
+function described({ key, value }: Entry): Line[] {
+  if (key === drawerOf("editor")) return files(value, t("The PDF in the editor"));
+  if (key === drawerOf("fill")) return files(value, t("The form you are filling in"));
+  if (/^(?:editor|fill)(?:~|$)/.test(key)) return [];
+  const { title, replies } = (value as { value?: { title?: string; replies?: unknown[] } }).value ?? {};
+  if (replies) return [{ title: t("The forms you collected"), detail: plural(replies.length, "{count} form", "{count} forms") }];
+  return [title === undefined ? { title: t("Work on its way to another page") } : { title: t("The form on the home page"), detail: title }];
 }
 
 export function Kept() {
@@ -47,21 +42,18 @@ export function Kept() {
       },
     });
   };
-  // A file and what was written into it are one thing to people.
-  const shown = entries?.filter((one) => one.key !== "editor" && one.key !== "fill") ?? [];
+  const lines = entries?.flatMap(described) ?? [];
   return (
     <>
-      {shown.length ? (
+      {lines.length ? (
         <ul className="kept" data-user-content="">
-          {shown.map((entry) => {
-            const { title, detail } = described(entry);
-            return (
-              <li key={entry.key}>
-                <span>{title}</span>
-                <span className="typed">{detail}</span>
-              </li>
-            );
-          })}
+          {lines.map(({ title, detail }, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two files may have the same name, and none of the lines moves
+            <li key={at}>
+              <span>{title}</span>
+              <span className="typed">{detail}</span>
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="kept kept-none">{entries ? t("Nothing is saved at the moment.") : t("Looking…")}</p>

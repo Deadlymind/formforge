@@ -198,6 +198,7 @@
 .file-menu {
   position: fixed;
   inset: auto;
+  max-width: min(440px, 100vw);
   margin: 0;
   padding: 0;
   border: 2px solid var(--ink);
@@ -213,6 +214,7 @@
   padding: 8px 22px 8px 16px;
   border-top: 1px solid var(--line);
   font-weight: 550;
+  overflow-wrap: anywhere;
 }
 [dir="rtl"] .file-menu button {
   padding: 8px 16px 8px 22px;
@@ -338,19 +340,19 @@
 }
 
 /* Messages stand above the last rows of a tool, where its buttons are. */
-body:has(.work) .k-toasts {
-  bottom: 52px;
+body:has(.work) {
+  --k-toast-bottom: 52px;
 }
 @media (max-width: 999px) {
-  body:has(.work) .k-toasts {
-    bottom: calc(82px + env(safe-area-inset-bottom));
+  body:has(.work) {
+    --k-toast-bottom: calc(82px + env(safe-area-inset-bottom));
   }
 }
-body:has(.desk-note) .k-toasts {
-  bottom: 108px;
+body:has(.desk-note) {
+  --k-toast-bottom: 108px;
 }
 @media (max-width: 699px) {
-  body:has(.desk-note) .k-toasts {
-    bottom: calc(182px + env(safe-area-inset-bottom));
+  body:has(.desk-note) {
+    --k-toast-bottom: calc(182px + env(safe-area-inset-bottom));
   }
 }

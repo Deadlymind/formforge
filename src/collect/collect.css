@@ -30,7 +30,7 @@
 .collect-desk .answers :is(th, td) {
   min-width: 82px;
   max-width: none;
-  padding-inline: 10px;
+  padding-inline: 9px;
 }
 .collect-desk .answers tbody :is(th, td) {
   height: 42px;
@@ -86,7 +86,7 @@
 }
 .collect-desk .answers th[scope="row"] > span {
   display: grid;
-  grid-template-columns: var(--cut, auto) auto;
+  grid-template-columns: var(--cut, max-content) auto;
   width: fit-content;
   white-space: pre;
 }

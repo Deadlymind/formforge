@@ -77,6 +77,20 @@ const pick = (page: Page, ...files: Sample[]) => page.locator('main input[type="
 const toasts = (page: Page) => page.getByRole("region", { name: "Messages" });
 const countOf = (page: Page) => page.getByTestId("field-count");
 const inEditor = async (page: Page, count: number) => expect(countOf(page)).toHaveText(String(count), { timeout: 25_000 });
+/** The name of the file that is open now, on the button that leads to its menu. */
+const openNow = (page: Page, name: string) => page.locator(".file-button").filter({ hasText: name });
+/** Does something from the menu of the open file. */
+async function fromMenu(page: Page, name: string): Promise<void> {
+  await page.locator(".file-button").click();
+  await page.locator(".file-menu").getByRole("button", { name }).click();
+}
+/** Opens the photo in the editor and makes fields of its two boxes and its line. */
+async function takePhoto(page: Page): Promise<void> {
+  await pick(page, photo());
+  await expect(page.getByText("The finder sees 3 places to fill in.")).toBeVisible({ timeout: 25_000 });
+  await page.getByRole("button", { name: "Take them all" }).click();
+  await inEditor(page, 3);
+}
 /** Presses Tab until something has the focus, the way people without a mouse get there. */
 async function tabTo(page: Page, target: Locator, most = 70): Promise<void> {
   for (let step = 0; step <= most; step += 1) {
@@ -411,6 +425,49 @@ test.describe("the editor", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(page.getByRole("heading", { name: "This PDF has 3 fields already" })).toBeVisible();
+    // The photo is still within reach, long after the message about it has gone.
+    await fromMenu(page, "Go back to page.pdf");
+    await expect(openNow(page, "page.pdf")).toBeVisible();
+    await inEditor(page, 3);
+  });
+
+  test("keeps the work of two tabs apart, and gives both back", async ({ page, context }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await takePhoto(page);
+    await expect(page.getByText(/^Kept in this browser at/)).toBeVisible();
+
+    // A second tab begins with the same work, and goes on to something else.
+    const second = await context.newPage();
+    await second.goto("/editor/");
+    await expect(openNow(second, "page.pdf")).toBeVisible({ timeout: 25_000 });
+    await inEditor(second, 3);
+    await fromMenu(second, "Start with an empty page");
+    await expect(openNow(second, "Untitled form.pdf")).toBeVisible({ timeout: 25_000 });
+    await second.getByRole("button", { name: "Text", exact: true }).press("Enter");
+    await second.keyboard.type("Written in the second tab");
+    await inEditor(second, 1);
+    await second.waitForTimeout(1200);
+
+    // Meanwhile the first one is not finished either.
+    await page.getByRole("button", { name: /^Edit / }).first().click();
+    await page.keyboard.press("Delete");
+    await inEditor(page, 2);
+    await page.waitForTimeout(1200);
+
+    // The later work counts, and the other one is offered.
+    await second.reload();
+    await expect(openNow(second, "page.pdf")).toBeVisible({ timeout: 25_000 });
+    await inEditor(second, 2);
+    await toasts(second).getByRole("button", { name: "Show the other one" }).click();
+    await expect(openNow(second, "Untitled form.pdf")).toBeVisible();
+    await expect(second.getByRole("button", { name: "Edit Written in the second tab" })).toBeVisible();
+    await toasts(second).getByRole("button", { name: "Switch back" }).click();
+    await expect(openNow(second, "page.pdf")).toBeVisible();
+    await inEditor(second, 2);
+    await second.goto("/privacy/");
+    await expect(second.locator(".kept li")).toHaveCount(2);
+    await expect(second.locator(".kept")).toContainText("Untitled form.pdf");
   });
 
   test("tries the form out, signs it and prints the answers onto the page", async ({ page }) => {
@@ -448,7 +505,12 @@ test.describe("the editor", () => {
     await page.goto("/privacy/");
     await expect(page.locator(".kept")).toContainText("The PDF in the editor");
     await shoot(page, "app-privacy-kept");
-    await page.getByRole("button", { name: "Clear saved work" }).click();
+    const clear = page.getByRole("button", { name: "Clear saved work" });
+    await clear.click();
+    await expect(page.getByText("Nothing is saved at the moment.")).toBeVisible();
+    await toasts(page).getByRole("button", { name: "Undo" }).click();
+    await expect(page.locator(".kept")).toContainText("Claim for a lost umbrella.pdf");
+    await clear.click();
     await expect(page.getByText("Nothing is saved at the moment.")).toBeVisible();
     await page.goto("/editor/");
     await inEditor(page, 5);
@@ -488,9 +550,11 @@ test("fills in a form with the keyboard alone, and keeps it over a reload", asyn
   await expect(dialog).toHaveCount(0);
   await shoot(page, "app-fill-done");
 
-  await page.waitForTimeout(900);
+  // Even what was typed last is still there when the page goes away in the middle of it.
+  await page.getByRole("textbox", { name: "Email address" }).fill("ada.finch@example.com");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Full name" })).toHaveValue("Ada Finch", { timeout: 25_000 });
+  await expect(page.getByRole("textbox", { name: "Email address" })).toHaveValue("ada.finch@example.com");
   await expect(page.getByRole("button", { name: "Signature: signed" })).toBeVisible();
   const { name: file, bytes } = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
   expect(file).toBe("Giant vegetable show, entry form-filled.pdf");
@@ -515,6 +579,16 @@ test("goes back to the last form when another one cannot be filled in", async ({
   await pick(page, await rowing("second.pdf", { name: "Ben" }));
   await expect(rower).toHaveValue("Ben");
   await toasts(page).getByRole("button", { name: "Go back to rowing.pdf" }).click();
+  await expect(rower).toHaveValue("Ada Finch");
+  // The menu of the file leads there and back as well, for as long as someone likes.
+  await pick(page, await rowing("third.pdf"));
+  await expect(rower).toHaveValue("");
+  await rower.fill("Cy");
+  await fromMenu(page, "Go back to rowing.pdf");
+  await expect(rower).toHaveValue("Ada Finch");
+  await fromMenu(page, "Go back to third.pdf");
+  await expect(rower).toHaveValue("Cy");
+  await fromMenu(page, "Go back to rowing.pdf");
   await expect(rower).toHaveValue("Ada Finch");
   // The page is made larger and smaller, and fits again.
   const sheet = page.locator(".fill-sheet");
@@ -776,4 +850,22 @@ test("fits every window from a wide screen to a small phone", async ({ page }) =
     }
   }
   expect(wide).toEqual([]);
+});
+
+test.describe("without a connection", () => {
+  test.use({ serviceWorkers: "allow" });
+  test("still finds the boxes of a scan and makes a form of them", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await page.goto("/");
+    await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 60_000 });
+    await context.setOffline(true);
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Move the lamp across the page" }).scrollIntoViewIfNeeded();
+    await expect(page.locator(".lamp-count")).toHaveText(/ of 12 fields found$/, { timeout: 25_000 });
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await takePhoto(page);
+    const { bytes } = await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click());
+    expect(await fieldsOf(bytes)).toHaveLength(3);
+  });
 });

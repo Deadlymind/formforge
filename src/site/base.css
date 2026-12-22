@@ -132,6 +132,10 @@ button {
   padding: 0;
   text-align: inherit;
 }
+/* What all apps of Loadout share is cut from square paper here as well. */
+:is([data-kit], .key-table) :is(a, button, kbd, .k-row) {
+  border-radius: 0;
+}
 :disabled {
   cursor: not-allowed;
 }

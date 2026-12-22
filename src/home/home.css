@@ -583,8 +583,8 @@
   .order-dock > .btn {
     flex: 1;
   }
-  body:has(.order-dock:not([hidden])) .k-toasts {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+  body:has(.order-dock:not([hidden])) {
+    --k-toast-bottom: calc(76px + env(safe-area-inset-bottom));
   }
   .returns-text {
     grid-template-columns: minmax(0, 1fr);
