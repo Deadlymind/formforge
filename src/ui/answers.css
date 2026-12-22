@@ -3,15 +3,20 @@
   overflow-x: auto;
   border: 2px solid var(--ink);
 }
+/* Every cell draws its own rules, before it and above it, so that they stay with a cell that stays. */
 .answers {
   width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.98rem;
 }
 .answers :is(th, td) {
   min-width: 104px;
   max-width: 260px;
   padding: 9px 12px;
-  border: 1px solid var(--line);
+  border: 0 solid var(--line);
+  border-top-width: 1px;
+  border-inline-start-width: 1px;
   text-align: start;
   /* A file name and the answers after it are set in two typefaces, and stand on one line. */
   vertical-align: baseline;
@@ -20,21 +25,19 @@
   padding-block: 13px 12px;
 }
 .answers tr > :first-child {
-  border-inline-start: 0;
+  border-inline-start-width: 0;
 }
-.answers tr > :last-child {
-  border-inline-end: 0;
+.answers :is(thead, tbody) > tr:first-child > * {
+  border-top-width: 0;
+}
+.answers thead :is(th, td) {
+  border-bottom: 1.5px solid var(--ink);
 }
 .answers thead th {
-  border-top: 0;
-  border-bottom: 1.5px solid var(--ink);
   font-size: 0.86rem;
   font-weight: 700;
   line-height: 1.25;
   vertical-align: bottom;
-}
-.answers tbody tr:last-child td {
-  border-bottom: 0;
 }
 .answers td {
   height: 47px;

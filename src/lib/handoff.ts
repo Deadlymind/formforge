@@ -10,9 +10,14 @@ export type Work = {
 };
 const key = (page: string) => `handoff-${page}`;
 
+/** Ends when this page is on show again. The Back button may bring it back just as it was left, with its buttons at rest. */
 export async function hand<P extends keyof Work>(page: P, work: Work[P]): Promise<void> {
   await writeKey(key(page), work);
   location.assign(`/${page}/`);
+  await new Promise<void>((next) => {
+    window.addEventListener("pageshow", () => next(), { once: true });
+    setTimeout(next, 10_000);
+  });
 }
 
 export async function take<P extends keyof Work>(page: P): Promise<Work[P] | undefined> {

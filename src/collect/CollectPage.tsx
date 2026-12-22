@@ -28,8 +28,14 @@ const long = 14;
 /** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
 const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
 
-/** How much room an answer asks for in a table that has little of it. */
-const lengthOf = (text: string) => (text.length < 13 ? "short" : text.length > 60 ? "long" : undefined);
+/** How much room a text asks for in a table that has little of it. */
+const lengthOf = (text: string) => (text.length < 13 ? "short" : text.length > 60 ? "long" : text.length > 24 ? "line" : undefined);
+
+/** Copies of a form often differ only at the end of their names: "form (2).pdf". A long name is cut before that. */
+function cutAt(name: string): number {
+  const at = name.search(/(?:[\s_(-][^\s_(-]{0,8})?\.[a-z0-9]{1,5}$/i);
+  return at < 0 ? name.length : at;
+}
 
 function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; remove: (id: number) => void }) {
   return (
@@ -40,7 +46,7 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
             <span>{t("File")}</span>
           </th>
           {table.columns.map((column) => (
-            <th key={column.key} scope="col">
+            <th key={column.key} scope="col" data-length={lengthOf(column.title)}>
               <span>{column.title}</span>
             </th>
           ))}
@@ -50,8 +56,11 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
       <tbody>
         {rows.map((row) => (
           <tr key={row.id}>
-            <th scope="row" title={row.file}>
-              <span dir="auto">{row.file}</span>
+            <th scope="row" title={row.file} aria-label={row.file}>
+              <span dir="auto">
+                <span>{row.file.slice(0, cutAt(row.file))}</span>
+                <span>{row.file.slice(cutAt(row.file))}</span>
+              </span>
             </th>
             {row.cells.map((cell, at) => (
               <td key={table.columns[at].key} data-state={cell.state} data-length={cell.state === "given" ? lengthOf(cell.text) : undefined}>
@@ -83,25 +92,44 @@ export function CollectPage() {
   const [mark, setMark] = useState<string | null>(null);
   /** Whether anything was found to start with. */
   const [looked, setLooked] = useState(false);
-  const draft = useDraft<{ replies: Returned[] }>("collect", isExample || !replies.length ? null : { replies }, pile.reset);
   const { set, reset } = pile;
+  const work = useMemo(() => (isExample || !replies.length ? null : { replies }), [isExample, replies]);
+  const { ready: isRestored, savedAt, forget } = useDraft<{ replies: Returned[] }>("collect", work, reset);
+  // A table that was emptied is still empty on the next visit.
+  useEffect(() => {
+    if (isRestored && !work && savedAt !== null) void forget();
+  }, [isRestored, work, savedAt, forget]);
   const present = useRef(pile.value);
   useEffect(() => {
     present.current = pile.value;
   });
 
+  /** The files that are being read. What is dropped in the meantime joins them. */
+  const stack = useRef<File[]>([]);
   const add = useCallback(
     async (files: File[]) => {
-      const before = present.current.example ? [] : present.current.replies;
+      const isReading = stack.current.length > 0;
+      const all = stack.current;
+      for (const file of files) all.push(file);
+      if (isReading || !all.length) return;
+      const own = () => (present.current.example ? [] : present.current.replies);
+      const step = (done: number) => setProgress({ done, total: all.length });
       setTroubles([]);
-      setProgress({ done: 0, total: files.length });
-      const { replies: more, troubles: left } = await readReplies(files, before, (done) => setProgress({ done, total: files.length }));
-      setProgress(null);
-      setLooked(true);
-      setTroubles(left);
-      if (!more.length) return;
-      set({ replies: [...before, ...more] });
-      toast.success(plural(more.length, "{count} form added to the table", "{count} forms added to the table"));
+      step(0);
+      try {
+        const { replies: more, troubles: left } = await readReplies(all, own(), step);
+        setTroubles(left);
+        if (!more.length) return;
+        present.current = { replies: [...own(), ...more] };
+        set(present.current);
+        toast.success(plural(more.length, "{count} form added to the table", "{count} forms added to the table"));
+      } catch {
+        toast.error(t("The forms could not be read. Reload the page and try again."));
+      } finally {
+        stack.current = [];
+        setProgress(null);
+        setLooked(true);
+      }
     },
     [set],
   );
@@ -121,22 +149,20 @@ export function CollectPage() {
   // A pile from another page comes first, then the one that was left here, then an example.
   const started = useRef(false);
   useEffect(() => {
-    if (!draft.ready || started.current) return;
+    if (!isRestored || started.current) return;
     started.current = true;
-    void take("collect").then((work) => {
-      if (work) void add(work.files);
+    void take("collect").then((handed) => {
+      if (handed) void add(handed.files);
       else if (!present.current.replies.length) void example();
     });
-  }, [draft.ready, add, example]);
+  }, [isRestored, add, example]);
   useEffect(() => {
     if (spoken && spoken !== lang) void example();
   }, [lang, spoken, example]);
 
-  const { forget } = draft;
   const clear = () => {
     set(none);
     setTroubles([]);
-    void forget();
     toast(t("The table is empty again."), { id: "cleared", action: { label: t("Undo"), onClick: pile.undo } });
   };
   const remove = (id: number) => set((now) => ({ ...now, replies: now.replies.filter((one) => one.id !== id) }));
@@ -175,7 +201,7 @@ export function CollectPage() {
       {isExample || !replies.length ? (
         <div className="work-strip">
           <h1>Collect the forms that came back</h1>
-          <p>{isExample ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
+          <p>{isExample && replies.length ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
           <button type="button" className="btn btn-small btn-main" onClick={intake.pick}>
             <FilePlus2 size={18} aria-hidden="true" />
             Add your forms

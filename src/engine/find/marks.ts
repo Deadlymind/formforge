@@ -35,7 +35,10 @@ export const along = (a0: number, a1: number, b0: number, b1: number) => Math.ma
 export function joinLines(lines: readonly Line[], gap = 2.5, apart = 1.2): Line[] {
   const joined: Line[] = [];
   for (const line of [...lines].sort((a, b) => a.at - b.at || a.from - b.from)) {
-    const known = joined.findLast((one) => Math.abs(one.at - line.at) <= apart && line.from <= one.to + gap && line.to >= one.from - gap);
+    // They come in order, so only the last few can be part of the same line.
+    let at = joined.length - 1;
+    while (at >= 0 && line.at - joined[at].at <= apart && (line.from > joined[at].to + gap || line.to < joined[at].from - gap)) at -= 1;
+    const known = at >= 0 && line.at - joined[at].at <= apart ? joined[at] : undefined;
     if (known) {
       known.from = Math.min(known.from, line.from);
       known.to = Math.max(known.to, line.to);

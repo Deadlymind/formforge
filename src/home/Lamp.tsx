@@ -86,6 +86,7 @@ export function Lamp() {
       await hand("editor", { name: `${t("Claim for a lost umbrella")}.pdf`, bytes, controls });
     } catch {
       toast.error(t("Could not open this page in the editor. Try again."));
+    } finally {
       setBusy(false);
     }
   };

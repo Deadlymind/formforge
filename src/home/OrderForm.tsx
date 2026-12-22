@@ -83,6 +83,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
       await hand("editor", { name: fileName(title, "pdf", "form"), bytes: base, controls });
     } catch {
       failure();
+    } finally {
       setBusy(false);
     }
   };

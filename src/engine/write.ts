@@ -167,7 +167,9 @@ function finish(field: PDFField, control: Control): void {
 /** Whether a field that is already in a PDF can be taken over without losing anything. */
 export function canAdopt(field: FormField): boolean {
   const simple = field.kind === "Radio" ? field.places.length > 0 : field.places.length === 1;
-  return simple && !field.scripted && !field.secret && !field.open && !["Button", "List"].includes(field.kind) && !!field.name && !field.name.includes(".") && field.places.every((place) => !place.hidden);
+  // A list may hand on codes instead of the words it shows. Whoever reads those codes still needs them.
+  const spoken = field.kind !== "Dropdown" || field.options.every((one) => one.value === one.label);
+  return simple && spoken && !field.scripted && !field.secret && !field.open && !["Button", "List"].includes(field.kind) && !!field.name && !field.name.includes(".") && field.places.every((place) => !place.hidden);
 }
 
 /** Lifts the fields of a PDF off its pages and turns them into controls that can be edited. */

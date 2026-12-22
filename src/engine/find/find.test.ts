@@ -8,6 +8,7 @@ import { measureText } from "../text";
 import { buildPdf } from "../write";
 import { readForm, loadPdf } from "../read";
 import { readLetters, type TextPiece } from "./letters";
+import { noMarks } from "./marks";
 import { readPixels } from "./pixels";
 import { readStrokes } from "./strokes";
 import { suggest } from "./suggest";
@@ -106,6 +107,59 @@ describe("the finder", () => {
     page.drawText("Vegetarian?   [ ] Yes   [ ] No", { x: 50, y: 700, size: 11, font });
     expect(said(await look(await doc.save()))).toEqual(["Text Name", "Text Date", "Radio Vegetarian? Yes", "Radio Vegetarian? No"]);
   });
+});
+
+/** A table with a head for every column, and a first column with a name for every row. */
+function tableOf(heads: readonly string[], names: readonly string[], { first = 130, wide = 33, tall = 20 } = {}) {
+  const marks = noMarks(595, 842);
+  const [left, top] = [40, 100];
+  const height = (names.length + 1) * tall;
+  const width = first + heads.length * wide;
+  for (let at = 0; at <= names.length + 1; at += 1) marks.across.push({ from: left, to: left + width, at: top + at * tall, thick: 0.7 });
+  for (const at of [0, ...Array.from({ length: heads.length + 1 }, (_, index) => first + index * wide)]) marks.down.push({ from: top, to: top + height, at: left + at, thick: 0.7 });
+  const word = (text: string, x: number, y: number) => ({ text, x, y: y + (tall - 7) / 2, w: measureText(text, 9), h: 7 });
+  return { marks, words: [...heads.map((text, at) => word(text, left + first + at * wide + 4, top)), ...names.map((text, at) => word(text, left + 5, top + (at + 1) * tall))] };
+}
+
+it("gives every cell of a table with narrow columns a field of its own", () => {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const found = said(suggest(tableOf(months, ["Watering", "Weeding", "Regrets"], { wide: 30 })));
+  expect(found).toHaveLength(36);
+  expect(found[0]).toBe("Text Watering, Jan");
+  expect(found[35]).toBe("Text Regrets, Dec");
+});
+
+it("reads the columns of a checklist as one choice for every row", () => {
+  const found = suggest(tableOf(["Yes", "No", "N/A", "Remarks"], ["The ladder is safe", "The cat is off the ladder"], { wide: 34 }));
+  expect(said(found.filter((one) => one.kind === "Radio"))).toEqual(["The ladder is safe Yes", "The ladder is safe No", "The ladder is safe N/A", "The cat is off the ladder Yes", "The cat is off the ladder No", "The cat is off the ladder N/A"].map((one) => `Radio ${one}`));
+  expect(new Set(found.filter((one) => one.kind === "Radio").map((one) => one.group)).size).toBe(2);
+});
+
+it("tells a form made of cells from a table with prices", () => {
+  const cells = (texts: readonly string[]) => {
+    const { marks } = tableOf(["", ""], ["", ""], { first: 170, wide: 170, tall: 24 });
+    return said(suggest({ marks, words: texts.map((text, at) => ({ text, x: 45 + (at % 3) * 170, y: 108 + Math.floor(at / 3) * 24, w: measureText(text, 9), h: 7 })) }));
+  };
+  expect(cells(["First name", "Last name", "Born on", "Street", "Town", "Postcode", "Phone", "Email", "Hat size"])).toHaveLength(9);
+  expect(cells(["Turnip", "4.20", "12", "Marrow", "8.10", "3", "Leek", "0.90 EUR", "40"])).toEqual([]);
+});
+
+it("keeps rows of letter boxes together", () => {
+  const { marks } = tableOf(["", "", "", "", "", ""], [""], { first: 18, wide: 18, tall: 22 });
+  expect(suggest({ marks, words: [{ text: "Postcode", x: 40, y: 88, w: 50, h: 7 }] }).map((one) => one.cells)).toEqual([7, 7]);
+});
+
+it("is done with a page full of lines in a moment", () => {
+  const paper = noMarks(595, 842);
+  for (let at = 0; at < 200; at += 1) paper.down.push({ from: 10, to: 830, at: 10 + at * 2.83, thick: 0.2 });
+  for (let at = 0; at < 280; at += 1) paper.across.push({ from: 10, to: 580, at: 10 + at * 2.83, thick: 0.2 });
+  const prices = tableOf(Array.from({ length: 12 }, (_, at) => `No ${at}`), Array.from({ length: 34 }, (_, at) => `Row ${at}`));
+  const full = Array.from({ length: 12 * 34 }, (_, at) => ({ text: "4.20", x: 174 + (at % 12) * 33, y: 126 + Math.floor(at / 12) * 20, w: 18, h: 7 }));
+  const from = performance.now();
+  suggest({ marks: paper, words: [] });
+  expect(suggest({ marks: prices.marks, words: [...prices.words, ...full] })).toEqual([]);
+  // It took minutes once. The limit is generous, for slow machines.
+  expect(performance.now() - from).toBeLessThan(3000);
 });
 
 it("cleans the text beside a field up into a name", () => {

@@ -561,18 +561,48 @@ test.describe("collecting", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await expect(rows).toHaveCount(3);
     await page.waitForTimeout(900);
+    // The table is stored once, and not again and again while nothing happens.
+    const written = await page.evaluate(async () => {
+      let count = 0;
+      const original = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+        count += 1;
+        return original.call(this, value, key);
+      };
+      await new Promise((next) => setTimeout(next, 1800));
+      return count;
+    });
+    expect(written).toBe(0);
     await page.reload();
     await expect(rows).toHaveCount(3);
+    // What is taken out by hand stays out.
+    for (const left of [2, 1, 0]) {
+      await page.getByRole("button", { name: /^Remove / }).first().click();
+      await expect(rows).toHaveCount(left);
+    }
+    await expect(page.getByText("No forms yet.")).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.reload();
+    await expect(rows).toHaveCount(6, { timeout: 25_000 });
+    await expect(page.locator(".answers")).toContainText("Ida Quill");
     expect(problems).toEqual([]);
   });
 
-  test("reads a tall pile without losing one", async ({ page }) => {
+  test("reads two tall piles at once without losing a form", async ({ page }) => {
     await page.goto("/collect/");
-    await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+    const rows = page.locator(".answers tbody tr");
+    await expect(rows).toHaveCount(6, { timeout: 25_000 });
     const many = await Promise.all(Array.from({ length: 80 }, (_, at) => rowing(`form ${at + 1}.pdf`, { name: `Rower ${at + 1}`, boat: at % 3 ? "Two" : undefined, swims: at % 2 === 0 })));
+    const copies = await Promise.all([1, 2].map((at) => rowing(`rowing-club-first-outing-of-the-year-filled (${at}).pdf`, { name: `Late rower ${at}`, boat: "Four" })));
     await pick(page, ...many);
-    await expect(page.locator(".answers tbody tr")).toHaveCount(80, { timeout: 40_000 });
+    await pick(page, ...copies);
+    await expect(rows).toHaveCount(82, { timeout: 40_000 });
     await expect(page.locator('.answers td[data-state="missing"]')).toHaveCount(27);
+    // Two names that differ at their end can be told apart.
+    const names = page.getByRole("rowheader", { name: /^rowing-club/ });
+    await expect(names).toHaveCount(2);
+    for (const name of await names.all()) expect(await name.evaluate((cell) => (cell.querySelector("span > :last-child")?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) <= cell.getBoundingClientRect().right)).toBe(true);
+    await names.last().scrollIntoViewIfNeeded();
     await shoot(page, "app-collect-pile", true);
   });
 });

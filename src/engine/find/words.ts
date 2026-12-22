@@ -4,6 +4,9 @@ export const signs = /signature|\bsigned\b|\bsign here|unterschrift|unterzeichn|
 export const german = /\b(?:und|der|die|das|Straße|Vorname|Nachname|Datum|Unterschrift|Anschrift)\b/;
 export const yes = /^(?:yes|y|ja|oui|sí|si|sì|sim|tak|да|так|evet|نعم|ہاں|हाँ|हां|হ্যাঁ|ya|có|はい|예|是)$/i;
 export const no = /^(?:no|n|nein|non|não|nee|nie|нет|ні|hayır|لا|نہیں|नहीं|না|tidak|không|いいえ|아니요|아니오|否)$/i;
+/** The third column beside Yes and No. */
+export const neither =
+  /^(?:n[/.]?\s?a\.?|not applicable|maybe|partly|unknown|unsure|don['’]t know|entfällt|k\.\s?a\.?|teilweise|weiß nicht|s[/.]\s?o\.?|sans objet|en partie|no (?:aplica|procede|sé)|non (?:applicabile|so)|não (?:se aplica|sei)|n\.?\s?v\.?\s?t\.?|weet niet|n[/.]\s?d\.?|nie (?:dotyczy|wiem)|н\/п|не (?:применимо|знаю|застосовується)|uygulanamaz|bilmiyorum|tidak (?:berlaku|tahu)|không áp dụng|該当なし|対象外|해당 ?없음|不适用|不適用|لا ينطبق|लागू नहीं|প্রযোজ্য নয়)$/i;
 const needed = /\*|\((?:required|obligatoire|obligatorio|obbligatorio|obrigatório|pflichtfeld|erforderlich|verplicht|wymagane|обязательно|обов['’]язково|zorunlu)\)/i;
 export const isNeeded = (text: string) => needed.test(text);
 

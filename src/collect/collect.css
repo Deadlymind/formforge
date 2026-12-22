@@ -20,6 +20,7 @@
   overflow-y: auto;
 }
 .collect-desk .answers {
+  --shade: color-mix(in srgb, var(--ink) 20%, transparent);
   --way: 1;
   font-size: 0.92rem;
 }
@@ -27,50 +28,57 @@
   --way: -1;
 }
 .collect-desk .answers :is(th, td) {
-  --beside: 0 0 transparent;
-  --below: 0 0 transparent;
-  min-width: 96px;
+  min-width: 82px;
   max-width: none;
   padding-inline: 10px;
-  box-shadow: var(--beside), var(--below);
 }
 .collect-desk .answers tbody :is(th, td) {
   height: 42px;
   padding-block: 10px 9px;
 }
 /* A short answer stands on one line. A longer one is broken when the table has no
-   room, and a very long one keeps enough of it for a few words in each line. */
+   room, but there is always enough of it for a few words in each line. */
 .collect-desk .answers :is(th, td) > span {
   display: block;
   max-width: 44ch;
   overflow-wrap: break-word;
 }
-.collect-desk .answers thead span {
-  max-width: 17ch;
-}
 .collect-desk .answers [data-length="short"] > span {
   white-space: nowrap;
+}
+.collect-desk .answers [data-length="line"] > span {
+  min-width: 14ch;
 }
 .collect-desk .answers [data-length="long"] > span {
   min-width: 28ch;
 }
+.collect-desk .answers thead span {
+  max-width: 17ch;
+}
+.collect-desk .answers thead [data-length="line"] > span {
+  min-width: 7em;
+}
+.collect-desk .answers thead [data-length="long"] > span {
+  min-width: 10em;
+}
 /* The names of the files stay on one side and the crosses on the other. What
    passes below them lies in their shade. */
 .collect-desk .answers :is(th[scope="row"], thead th:first-child) {
-  --beside: calc(var(--way) * 1px) 0 0 var(--line);
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
   background: var(--ground);
+  box-shadow: calc(var(--way) * 1px) 0 0 var(--line);
 }
 .collect-desk [data-before] .answers :is(th[scope="row"], thead th:first-child) {
-  --beside: calc(var(--way) * 1px) 0 0 var(--line), calc(var(--way) * 8px) 0 0 var(--pressed);
+  box-shadow:
+    calc(var(--way) * 1px) 0 0 var(--line),
+    calc(var(--way) * 8px) 0 0 var(--shade);
 }
 .collect-desk .answers thead :is(th, td) {
   background: var(--ground);
 }
 .collect-desk [data-long] .answers thead :is(th, td) {
-  --below: 0 1.5px 0 var(--ink);
   position: sticky;
   top: 0;
   z-index: 1;
@@ -79,14 +87,19 @@
   z-index: 2;
 }
 .collect-desk .answers th[scope="row"] {
-  border-bottom: 1px solid var(--line);
   font-weight: 600;
 }
 .collect-desk .answers th[scope="row"] > span {
-  max-width: 180px;
+  display: flex;
+  max-width: 190px;
+  white-space: pre;
+}
+.collect-desk .answers th[scope="row"] > span > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.collect-desk .answers th[scope="row"] > span > :last-child {
+  flex: none;
 }
 .answers td[data-state="absent"] {
   --voice: var(--sans);
@@ -109,13 +122,12 @@
 }
 @media (min-width: 700px) {
   .collect-desk .answers :is(.answers-tool, thead td) {
-    --beside: calc(var(--way) * -1px) 0 0 var(--line);
     position: sticky;
     inset-inline-end: 0;
     z-index: 1;
   }
   .collect-desk [data-after] .answers :is(.answers-tool, thead td) {
-    --beside: calc(var(--way) * -1px) 0 0 var(--line), calc(var(--way) * -8px) 0 0 var(--pressed);
+    box-shadow: calc(var(--way) * -7px) 0 0 var(--shade);
   }
 }
 .collect-more {
@@ -252,7 +264,7 @@
 
 @media (max-width: 640px) {
   .collect-desk .answers th[scope="row"] > span {
-    max-width: 96px;
+    max-width: 112px;
   }
   .collect-troubles li {
     grid-template-columns: minmax(0, 1fr);

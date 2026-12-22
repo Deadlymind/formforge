@@ -16,6 +16,7 @@ async function markOf(bytes: Uint8Array, name: string): Promise<string> {
   }
 }
 
+/** Files that are added to the list while it is read are read as well. */
 export async function readReplies(files: readonly File[], known: readonly Returned[], step: (done: number) => void): Promise<{ replies: Returned[]; troubles: Trouble[] }> {
   const [{ loadPdf, readForm }, { saidIn }] = await Promise.all([import("@/engine/read"), import("@/engine/table")]);
   const replies: Returned[] = [];

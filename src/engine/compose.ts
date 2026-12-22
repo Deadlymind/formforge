@@ -127,6 +127,9 @@ function layout(plan: Plan, words: Words, measure: Measure, { air, z }: Fit): Dr
   return { prints, bars, fields, seal, free: { x: edge, y, w: wide, h: Math.max(0, top - y) }, foot: { x: edge, y: top + 8, w: back.w, h: tall - 16 }, full: y > top - 4, font: Math.round(11 * Math.min(z, 1.3)) };
 }
 
+/** A text as part of an address. A PDF puts addresses between brackets, so that those are spelled out too. */
+const coded = (text: string) => encodeURIComponent(text.replace(/\p{Cs}/gu, "")).replace(/[()]/g, (one) => (one === "(" ? "%28" : "%29"));
+
 export function compose(plan: Plan, words: Words, measure: Measure, rtl = false): Composed {
   // Large and airy while there is room, and tighter with every part that is added.
   const fits: Fit[] = [...[1.6, 1.5, 1.4, 1.3, 1.2, 1.1].flatMap((z) => [{ z, air: 1.5 }, { z, air: 1.1 }]), ...[1, 0.85, 0.7, 0.55, 0.4].map((air) => ({ z: 1, air }))];
@@ -149,5 +152,5 @@ export function compose(plan: Plan, words: Words, measure: Measure, rtl = false)
     controls.push({ ...newControl(controls.length + 1, 0, field.kind, g, controls, [], { name, place }), ...plain, name, choices: field.choices ?? "", required: field.required ?? false, align: rtl ? "right" : "left", typeface: "Courier", font: draft.font });
   }
   const to = plan.address.trim();
-  return { ...drawing, controls, asked, seal: flip(draft.seal), free: draft.free, link: plan.back === "email" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? { ...flip(draft.foot), to: `mailto:${to}?subject=${encodeURIComponent(plan.title.trim() || words.untitled)}` } : undefined };
+  return { ...drawing, controls, asked, seal: flip(draft.seal), free: draft.free, link: plan.back === "email" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? { ...flip(draft.foot), to: `mailto:${coded(to).replace("%40", "@")}?subject=${coded(plan.title.trim() || words.untitled)}` } : undefined };
 }

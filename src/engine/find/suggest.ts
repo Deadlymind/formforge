@@ -4,7 +4,7 @@
 import { readingOrder } from "../model";
 import { isRightToLeft, readsFromRight } from "../text";
 import { along, type Box, inside, joinLines, type Line, type Marks, shared, type Word } from "./marks";
-import { german, isNeeded, nameFrom, no, signs, yes } from "./words";
+import { german, isNeeded, nameFrom, neither, no, signs, yes } from "./words";
 
 export type Found = Box & {
   kind: "Text" | "Paragraph" | "Checkbox" | "Radio" | "Signature";
@@ -33,8 +33,12 @@ export function phrases(words: readonly Word[], mirror = false): Word[] {
   const lines: Word[] = [];
   const loose = words.filter((one) => one.w > 0.5 && one.h > 1).sort((a, b) => a.x - b.x);
   const parts = new Map<Word, Word[]>();
-  for (const word of loose) {
-    const line = lines.findLast((one) => Math.abs(bottom(one) - bottom(word)) < 0.35 * Math.min(one.h, word.h) && word.x - right(one) < 0.95 * Math.max(one.h, word.h) && word.x >= one.x - 1);
+  const tallest = loose.reduce((most, one) => Math.max(most, one.h), 0);
+  /** The lines that can still grow. The others ended too far to the left. */
+  let open: Word[] = [];
+  for (const [at, word] of loose.entries()) {
+    if (at % 50 === 0) open = open.filter((one) => word.x - right(one) < 2 * tallest);
+    const line = open.findLast((one) => Math.abs(bottom(one) - bottom(word)) < 0.35 * Math.min(one.h, word.h) && word.x - right(one) < 0.95 * Math.max(one.h, word.h) && word.x >= one.x - 1);
     if (line) {
       parts.get(line)?.push(word);
       const w = Math.max(right(line), right(word)) - line.x;
@@ -43,6 +47,7 @@ export function phrases(words: readonly Word[], mirror = false): Word[] {
     } else {
       const fresh = { ...word };
       lines.push(fresh);
+      open.push(fresh);
       parts.set(fresh, [word]);
     }
   }
@@ -56,10 +61,12 @@ export function phrases(words: readonly Word[], mirror = false): Word[] {
 
 const near = 3;
 const isSame = (a: Box, b: Box) => shared(a, b) > 0.6 && Math.min(a.w * a.h, b.w * b.h) > 0.6 * Math.max(a.w * a.h, b.w * b.h);
+/** With more cells than this, a page is graph paper or a drawing, and not a form. */
+const most = 3000;
 /** The smallest rectangles that lines enclose: the cells of a table, and boxes. */
 export function cellsOf(across: readonly Line[], down: readonly Line[]): Box[] {
-  // A drawing with thousands of lines is not a form.
-  if (across.length > 1500 || down.length > 1500) return [];
+  if (across.length > most / 2 || down.length > most / 2) return [];
+  let patience = 40_000_000;
   const rows = [...across].sort((a, b) => a.at - b.at);
   const columns = [...down].sort((a, b) => a.at - b.at);
   const crosses = (row: Line, column: Line) => row.from <= column.at + near && row.to >= column.at - near && column.from <= row.at + near && column.to >= row.at - near;
@@ -68,21 +75,44 @@ export function cellsOf(across: readonly Line[], down: readonly Line[]): Box[] {
     const uprights = columns.filter((column) => crosses(top, column) && column.to > top.at + near);
     for (const [at, left] of uprights.entries()) {
       // The nearest line to the right and the nearest line below that close the rectangle.
-      for (const other of uprights.slice(at + 1)) {
+      for (let next = at + 1; next < uprights.length; next += 1) {
+        const other = uprights[next];
         if (other.at - left.at < 5) continue;
-        const low = rows.slice(index + 1).find((row) => row.at - top.at >= 5 && crosses(row, left) && crosses(row, other));
-        if (!low) continue;
-        cells.push({ x: left.at, y: top.at, w: other.at - left.at, h: low.at - top.at });
+        let under = index + 1;
+        while (under < rows.length && !(rows[under].at - top.at >= 5 && crosses(rows[under], left) && crosses(rows[under], other))) under += 1;
+        patience -= under - index;
+        if (patience < 0) return [];
+        if (under === rows.length) continue;
+        cells.push({ x: left.at, y: top.at, w: other.at - left.at, h: rows[under].at - top.at });
         break;
       }
     }
+    if (cells.length > 2 * most) return [];
   }
-  return cells.filter((cell, index) => !cells.slice(0, index).some((one) => shared(one, cell) > 0.92 && Math.abs(one.w * one.h - cell.w * cell.h) < 0.1 * cell.w * cell.h));
+  // Double lines give the same cell twice. The cells come from top to bottom, so both are close together in the list.
+  const single = cells.filter((cell, index) => {
+    for (let at = index - 1; at >= 0 && cell.y - cells[at].y < 0.3 * cell.h + near; at -= 1) {
+      if (shared(cells[at], cell) > 0.92 && Math.abs(cells[at].w * cells[at].h - cell.w * cell.h) < 0.1 * cell.w * cell.h) return false;
+    }
+    return true;
+  });
+  return single.length > most ? [] : single;
 }
 
+/** Keeps every answer, because the cells of a table are asked about each other again and again. */
+function remembered<Out extends object>(work: (box: Box) => Out): (box: Box) => Out {
+  const known = new Map<Box, Out>();
+  return (box) => {
+    const out = known.get(box) ?? work(box);
+    known.set(box, out);
+    return out;
+  };
+}
+
+const tickSize = (box: Box) => Math.max(box.w, box.h) <= 22 && Math.min(box.w, box.h) >= 5.5 && Math.abs(box.w - box.h) <= 0.3 * Math.max(box.w, box.h);
 /** Rows of narrow boxes of one size that take a letter each. */
 function combs(cells: readonly Box[]): { run: Box; cells: Box[] }[] {
-  const small = cells.filter((one) => one.w >= 7 && one.w <= 34 && one.h >= 9 && one.h <= 42).sort((a, b) => a.y - b.y || a.x - b.x);
+  const small = cells.filter((one) => one.w >= 7 && one.w <= 34 && one.h >= 9 && one.h <= 42 && one.w <= 1.6 * one.h).sort((a, b) => a.y - b.y || a.x - b.x);
   const used = new Set<Box>();
   const found: { run: Box; cells: Box[] }[] = [];
   for (const first of small) {
@@ -135,9 +165,12 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
 
   // Every small box, whether it stands alone or was made of four lines.
   const all = cellsOf(marks.across, marks.down);
-  const rows = combs([...all, ...marks.ticks.filter((tick) => !all.some((one) => isSame(one, tick)))]);
+  // Narrow cells below the heads of a table look the same, and hold more than a letter.
+  const within = remembered((cell) => text.filter((one) => one.x + one.w / 2 > cell.x && one.x + one.w / 2 < right(cell) && middle(one) > cell.y && middle(one) < bottom(cell)));
+  const over = neighbours(all, "up");
+  const isTable = (row: readonly Box[]) => !tickSize(row[0]) && 2 * row.filter((cell) => [cell, ...over(cell)].some((one) => within(one).length)).length > row.length;
+  const rows = combs([...all, ...marks.ticks.filter((tick) => !all.some((one) => isSame(one, tick)))]).filter((one) => !isTable(one.cells));
   const inComb = new Set(rows.flatMap((one) => one.cells));
-  const tickSize = (box: Box) => Math.max(box.w, box.h) <= 22 && Math.min(box.w, box.h) >= 5.5 && Math.abs(box.w - box.h) <= 0.3 * Math.max(box.w, box.h);
   const squares = [...marks.ticks, ...all].filter((one) => !inComb.has(one) && !rows.some(({ run }) => run.h < 1.4 * one.h && shared(run, one) > 0.6) && tickSize(one)).filter((one, index, list) => !list.slice(0, index).some((other) => shared(one, other) > 0.5));
   const rounds = marks.rounds.filter((one, index, list) => !list.slice(0, index).some((other) => shared(one, other) > 0.5));
   const isEmpty = (box: Box) => !text.some((one) => shared(one, box) > 0.35 && one.w > 2);
@@ -147,7 +180,9 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
   const cells = [...all.filter((one) => !inComb.has(one) && !tickSize(one)), ...marks.patches.filter((patch) => !all.some((one) => shared(one, patch) > 0.6))];
   const isFrame = (cell: Box) => cells.some((one) => one !== cell && one.w * one.h < 0.8 * cell.w * cell.h && inside(one, cell, 1)) || rows.some(({ run }) => inside(run, cell, 1) && run.h < 0.8 * cell.h);
   const holdsTicks = (cell: Box) => ticks.some(({ box }) => inside(box, cell, 1));
-  const within = (cell: Box) => text.filter((one) => one.x + one.w / 2 > cell.x && one.x + one.w / 2 < right(cell) && middle(one) > cell.y && middle(one) < bottom(cell));
+  const table: Table = { within, next: { left: neighbours(cells, "left"), right: neighbours(cells, "right"), up: neighbours(cells, "up"), down: neighbours(cells, "down") } };
+  const holders = remembered((word) => cells.filter((one) => inside(word, one, 2)));
+  const blocks = [...cells, ...rows.map((one) => one.run)];
 
   /** The text that belongs to a box from outside: in front of it, or just above. */
   const labelFor = (box: Box, above = 20): Word | undefined => {
@@ -155,11 +190,11 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
     let least = Number.POSITIVE_INFINITY;
     for (const word of text) {
       // Words in another box speak for that box.
-      if (cells.some((one) => one !== box && inside(word, one, 2) && !inside(box, one, 1))) continue;
+      if (holders(word).some((one) => one !== box && !inside(box, one, 1))) continue;
       const ahead = box.x - right(word);
       const over = box.y - bottom(word);
       const level = along(word.y, bottom(word), box.y - 2, bottom(box) + 2) > 0.6;
-      const between = () => [...cells, ...rows.map((one) => one.run)].some((one) => one !== box && one.x > right(word) - 3 && right(one) < box.x + 3 && along(one.y, bottom(one), word.y, bottom(word)) > 0.5);
+      const between = () => blocks.some((one) => one !== box && one.x > right(word) - 3 && right(one) < box.x + 3 && along(one.y, bottom(one), word.y, bottom(word)) > 0.5);
       let score = Number.POSITIVE_INFINITY;
       if (level && ahead > -4 && ahead < 170 && !between()) score = Math.max(0, ahead) * 0.7;
       else if (over > -4 && over < above && word.x < right(box) - 4 && right(word) > box.x + 2 && word.x > box.x - 60) score = Math.max(0, over) * 2.2 + Math.abs(word.x - box.x) * 0.25;
@@ -180,17 +215,16 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
     if (cell.w < 20 || cell.h < 9 || cell.h > height * 0.45 || cell.w * cell.h > width * height * 0.4 || isFrame(cell) || holdsTicks(cell)) continue;
     const lines = within(cell);
     if (!lines.length) {
-      const { start, head } = tableNames(cell, cells, within);
-      // Columns headed Yes and No hold a choice for every row, not two texts.
-      if (start && (yes.test(nameFrom(head)) || no.test(nameFrom(head)))) {
+      const { start, head } = tableNames(cell, table);
+      if (start && isChoice(cell, head, table)) {
         const side = Math.min(12, cell.w - 4, cell.h - 4);
         add("Radio", { x: cell.x + (cell.w - side) / 2, y: cell.y + (cell.h - side) / 2, w: side, h: side }, start, { from: "tick", option: nameFrom(head), group: Math.round(cell.y) });
         continue;
       }
       // The corner between the heads of the rows and of the columns stays empty.
-      if (!start && !head && neighbours(cell, cells, "right").some((one) => within(one).length) && neighbours(cell, cells, "down").some((one) => within(one).length)) continue;
-      const table = head && start && !/^\d+\.?$/.test(start) ? `${nameFrom(start)}, ${nameFrom(head)}` : head || start;
-      add(cell.h >= 38 ? "Paragraph" : "Text", cell, table || labelFor(cell)?.text || "", { from: "box" });
+      if (!start && !head && table.next.right(cell).some((one) => within(one).length) && table.next.down(cell).some((one) => within(one).length)) continue;
+      const both = head && start && !/^\d+\.?$/.test(start) ? `${nameFrom(start)}, ${nameFrom(head)}` : head || start;
+      add(cell.h >= 38 ? "Paragraph" : "Text", cell, both || labelFor(cell)?.text || "", { from: "box" });
       continue;
     }
     // A caption along the upper edge leaves the rest of the box to write in.
@@ -205,8 +239,9 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
       add(h >= 38 ? "Paragraph" : "Text", { ...cell, y: top, h }, caption, { from: "box" });
       continue;
     }
-    // A caption at the start of the box leaves the end, unless it heads a row or a column of empty boxes.
-    if (isHead(cell, cells, within)) continue;
+    // A caption at the start of the box leaves the end, unless it heads a row or a column
+    // of empty boxes, or is one entry of a table that is filled in already.
+    if (isHead(cell, table) || (isEntry(cell, table) && !/[:：?*]$/.test(caption))) continue;
     const end = Math.max(...lines.map(right));
     if (lines.length === 1 && caption.length <= 60 && cell.h <= 44 && right(cell) - end >= Math.max(40, cell.w * 0.4)) add("Text", { ...cell, x: end + 3, w: right(cell) - end - 3 }, caption, { from: "box" });
   }
@@ -268,31 +303,60 @@ function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
   return readingOrder(settled);
 }
 
-type Within = (cell: Box) => Word[];
-/** The cells that follow a cell in one direction, as long as each touches the next. */
-function neighbours(cell: Box, cells: readonly Box[], way: "left" | "right" | "up" | "down"): Box[] {
-  const level = way === "left" || way === "right";
-  const list = cells.filter((one) => one !== cell && (level ? Math.abs(one.y - cell.y) < near && Math.abs(one.h - cell.h) < near : Math.abs(one.x - cell.x) < near && Math.abs(one.w - cell.w) < near));
-  const linked: Box[] = [];
-  for (let at: Box | undefined = cell; at; ) {
-    const last: Box = at;
-    at = list.find((one) => !linked.includes(one) && Math.abs(way === "left" ? right(one) - last.x : way === "right" ? one.x - right(last) : way === "up" ? bottom(one) - last.y : one.y - bottom(last)) < near + 1);
-    if (at) linked.push(at);
-  }
-  return linked;
+type Way = "left" | "right" | "up" | "down";
+type Table = { /** What is written in a cell. */ within: (cell: Box) => Word[]; /** The cells that follow a cell in each direction. */ next: Record<Way, (cell: Box) => Box[]> };
+/** Finds the cells that follow a cell in one direction, as long as each touches the next. */
+function neighbours(cells: readonly Box[], way: Way): (cell: Box) => Box[] {
+  const isLevel = way === "left" || way === "right";
+  const isAhead = way === "right" || way === "down";
+  const start = (one: Box) => (isLevel ? one.x : one.y);
+  const end = (one: Box) => (isLevel ? right(one) : bottom(one));
+  // Cells of one row begin at the same height, and cells of one column at the same distance from the left.
+  const shelf = (one: Box) => Math.floor((isLevel ? one.y : one.x) / near);
+  const shelves = new Map<number, Box[]>();
+  for (const cell of cells) shelves.set(shelf(cell), [...(shelves.get(shelf(cell)) ?? []), cell]);
+  const order = new Map(cells.map((cell, at) => [cell, at]));
+  return remembered((cell) => {
+    const list = [-1, 0, 1]
+      .flatMap((step) => shelves.get(shelf(cell) + step) ?? [])
+      .filter((one) => one !== cell && (isLevel ? Math.abs(one.y - cell.y) < near && Math.abs(one.h - cell.h) < near : Math.abs(one.x - cell.x) < near && Math.abs(one.w - cell.w) < near))
+      .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const linked = new Set<Box>();
+    for (let at: Box | undefined = cell; at; ) {
+      const last: Box = at;
+      at = list.find((one) => !linked.has(one) && Math.abs(isAhead ? start(one) - end(last) : end(one) - start(last)) < near + 1);
+      if (at) linked.add(at);
+    }
+    return [...linked];
+  });
 }
 
 /** In a table, a cell is named by the start of its row and the head of its column. */
-function tableNames(cell: Box, cells: readonly Box[], within: Within): { start: string; head: string } {
+function tableNames(cell: Box, { within, next }: Table): { start: string; head: string } {
   const said = (list: readonly Box[]) => list.map((one) => join(within(one))).find(Boolean) ?? "";
-  return { start: said(neighbours(cell, cells, "left").reverse()), head: said(neighbours(cell, cells, "up")) };
+  return { start: said(next.left(cell).toReversed()), head: said(next.up(cell)) };
+}
+
+/** Columns headed Yes and No hold one choice for every row, and so does "N/A" beside them. */
+function isChoice(cell: Box, head: string, table: Table): boolean {
+  const isAnswer = (text: string) => yes.test(nameFrom(text)) || no.test(nameFrom(text));
+  if (isAnswer(head)) return true;
+  return neither.test(head.trim()) && [...table.next.left(cell), ...table.next.right(cell)].some((one) => isAnswer(tableNames(one, table).head));
+}
+/** A price, a time or an amount: what stands in a table, and not what a form asks for. */
+const isFigure = (text: string) => 2 * (text.match(/\d/g)?.length ?? 0) >= (text.match(/\p{L}/gu)?.length ?? 0) && /\d/.test(text);
+/** Whether a cell with text is one entry of a table that is filled in already. */
+function isEntry(cell: Box, { within, next }: Table): boolean {
+  const row = [...next.left(cell), ...next.right(cell)];
+  const column = next.up(cell).length + next.down(cell).length;
+  return row.length > 1 && (column > 8 || (column > 1 && row.some((one) => isFigure(join(within(one))))));
 }
 
 /** Whether a cell with text heads a row or a column of a table that has empty cells. */
-function isHead(cell: Box, cells: readonly Box[], within: Within): boolean {
-  const hasEmpty = (from: Box, way: "right" | "down") => neighbours(from, cells, way).some((one) => !within(one).length);
-  const row = [cell, ...neighbours(cell, cells, "left"), ...neighbours(cell, cells, "right")];
-  const column = [cell, ...neighbours(cell, cells, "up"), ...neighbours(cell, cells, "down")];
+function isHead(cell: Box, { within, next }: Table): boolean {
+  const hasEmpty = (from: Box, way: "right" | "down") => next[way](from).some((one) => !within(one).length);
+  const row = [cell, ...next.left(cell), ...next.right(cell)];
+  const column = [cell, ...next.up(cell), ...next.down(cell)];
   return row.some((one) => hasEmpty(one, "down")) || column.some((one) => hasEmpty(one, "right"));
 }
 

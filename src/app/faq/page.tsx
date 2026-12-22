@@ -22,7 +22,7 @@ const questions: { ask: string; say: string[] }[] = [
   },
   {
     ask: "The finder missed a box. What now?",
-    say: ["Choose a kind of field on the left and draw it with the mouse, or press Enter on the kind to have it put in a free place. The finder looks for printed lines, boxes and circles, so an empty space without any of them is something only you can see."],
+    say: ["Choose a kind of field and draw it on the page, or press Enter on the kind to have it put in a free place. The finder looks for printed lines, boxes and circles, so an empty space without any of them is something only you can see."],
   },
   {
     ask: "Is a signature made here legally valid?",

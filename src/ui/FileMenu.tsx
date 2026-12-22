@@ -1,7 +1,7 @@
 "use client";
 // The cell with the name of the file, and what can be done with it.
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { rtl } from "@/i18n";
 
 export type FileAction = { icon: LucideIcon; title: string; run: () => void; disabled?: boolean };
@@ -18,6 +18,16 @@ export function FileMenu({ name, title, actions }: { name: string; title: string
     sheet.style.top = `${box.bottom}px`;
     sheet.style.left = `${Math.max(0, Math.min(left, window.innerWidth - sheet.offsetWidth))}px`;
   };
+  // In a window of another width it would hang in the wrong place.
+  useEffect(() => {
+    let wide = window.innerWidth;
+    const close = () => {
+      if (window.innerWidth !== wide && menu.current?.matches(":popover-open")) menu.current.hidePopover();
+      wide = window.innerWidth;
+    };
+    window.addEventListener("resize", close);
+    return () => window.removeEventListener("resize", close);
+  }, []);
   return (
     <div className="file-cell">
       <button ref={button} type="button" popoverTarget={id} className="file-button">

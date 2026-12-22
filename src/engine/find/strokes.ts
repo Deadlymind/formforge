@@ -46,11 +46,20 @@ function tracesOf(data: ArrayLike<number>, m: Matrix): Trace[] {
   return traces;
 }
 
-const hull = (points: readonly Point[]): Box => {
-  const x = Math.min(...points.map((one) => one.x));
-  const y = Math.min(...points.map((one) => one.y));
-  return { x, y, w: Math.max(...points.map((one) => one.x)) - x, h: Math.max(...points.map((one) => one.y)) - y };
-};
+/** The coast of a map has more points than a function takes arguments. */
+function hull(points: readonly Point[]): Box {
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const { x, y } of points) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
 /** Whether every corner of a path lies on a corner of its own hull. */
 const isBox = (trace: Trace, box: Box) =>
   !trace.curves && trace.points.length >= 4 && trace.points.length <= 6 && trace.points.every((one) => Math.min(Math.abs(one.x - box.x), Math.abs(one.x - box.x - box.w)) < 0.8 && Math.min(Math.abs(one.y - box.y), Math.abs(one.y - box.y - box.h)) < 0.8);

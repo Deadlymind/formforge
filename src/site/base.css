@@ -72,6 +72,13 @@ html:root:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
     line-height: 1.2;
   }
 }
+/* Korean lines end at spaces, and Japanese ones between phrases. */
+body:lang(ko) {
+  word-break: keep-all;
+}
+body:lang(ja) {
+  word-break: auto-phrase;
+}
 :is(.typed, .cell :is(input, select, textarea), .answers td, .slip-answer, .kind-comb input, .sign-typed, .collect-sum dd) {
   --voice: var(--type);
 }
