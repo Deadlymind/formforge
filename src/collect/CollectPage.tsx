@@ -61,7 +61,8 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
 export function CollectPage() {
   const lang = useLocale();
   const pile = useHistory<Pile>(none);
-  const { replies, example: isExample } = pile.value;
+  const { replies, example: spoken } = pile.value;
+  const isExample = !!spoken;
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [troubles, setTroubles] = useState<Trouble[]>([]);
   const [onlyGaps, setOnlyGaps] = useState(false);
@@ -93,11 +94,11 @@ export function CollectPage() {
     [set],
   );
   const example = useCallback(async () => {
-    const spoken = locale();
+    const now = locale();
     try {
       const { exampleReplies } = await import("@/lib/examples");
       const result = await readReplies(await exampleReplies(), [], () => undefined);
-      if (!present.current.replies.length || present.current.example) reset({ replies: result.replies, example: spoken });
+      if (!present.current.replies.length || present.current.example) reset({ replies: result.replies, example: now });
     } catch {
       toast.error(t("The example could not be made. Add your own forms instead."));
     } finally {
@@ -116,8 +117,8 @@ export function CollectPage() {
     });
   }, [draft.ready, add, example]);
   useEffect(() => {
-    if (isExample && isExample !== lang) void example();
-  }, [lang, isExample, example]);
+    if (spoken && spoken !== lang) void example();
+  }, [lang, spoken, example]);
 
   const { forget } = draft;
   const clear = () => {
