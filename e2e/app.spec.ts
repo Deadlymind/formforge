@@ -342,6 +342,12 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Download fillable PDF" }).click();
     await expect(slip.getByRole("alert")).toHaveText("Two buttons of “Are you seasick?” stand for the same answer.");
     await shoot(page, "app-editor-problem");
+    // Another app gets nothing either, and the reason is given only once.
+    await page.getByRole("button", { name: "Send to…" }).click();
+    const [tab] = await Promise.all([page.waitForEvent("popup"), page.locator(".k-menu").getByRole("button", { name: /Merge, split or rotate it/ }).click()]);
+    await expect.poll(() => tab.isClosed()).toBe(true);
+    await expect(toasts(page)).toContainText("stand for the same answer.");
+    await expect(toasts(page)).not.toContainText("The file could not be made.");
     await slip.getByLabel("Answer 2").fill("Only on land");
     await expect(slip.getByRole("alert")).toHaveCount(0);
 

@@ -277,7 +277,8 @@ export function Editor() {
   };
   const send = async () => {
     const bytes = await make();
-    if (!bytes) throw new Error("The form is not finished.");
+    // The reason has been given already.
+    if (!bytes) throw new DOMException("The form is not finished.", "AbortError");
     return [asFile(bytes)];
   };
 
