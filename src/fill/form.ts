@@ -34,5 +34,5 @@ export const isAnswered = (question: Question, answering: Answering): boolean =>
 export const isOpen = (question: Question): boolean => !question.readOnly;
 export const isMissing = (question: Question, answering: Answering): boolean => question.required && isOpen(question) && !isAnswered(question, answering);
 
-/** The mark that finds a field on the page and in the list. */
-export const idOf = (question: Question, place = 0): string => `field-${question.name.replace(/[^\p{L}\p{N}_-]/gu, "_")}-${place}`;
+/** The mark that finds a field on the page and in the list. "No. 1" and "No 1" may stand on the same form, so nothing is left out. */
+export const idOf = (question: Question, place = 0): string => `field-${question.name.replace(/[^\p{L}\p{N}-]/gu, (letter) => `_${letter.codePointAt(0)?.toString(36)}_`)}-${place}`;

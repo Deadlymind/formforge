@@ -8,6 +8,7 @@ import { browserPen } from "@/engine/paint";
 import { t } from "@/i18n";
 import { PdfPage } from "@/lib/PdfPage";
 import { Face } from "./Face";
+import { kindLook } from "./kinds";
 import { around, type Guides, type Handle, handles, moved, sized, spanned } from "./snap";
 import type { Base } from "./project";
 import type { Sketch } from "./use-finder";
@@ -215,7 +216,7 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
                 className="field-body"
                 aria-label={t("Edit {name}", { name })}
                 aria-pressed={isChosen}
-                title={name}
+                title={`${t(kindLook[control.kind].title)}: ${name}`}
                 onPointerDown={(event) => pressField(event, control)}
                 onClick={(event) => {
                   // Keys and fingers choose here, the mouse did it already.

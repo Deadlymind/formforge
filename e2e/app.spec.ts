@@ -151,8 +151,18 @@ test.describe("the form on the home page", () => {
     await page.getByRole("button", { name: "Open it in the editor" }).click();
     await page.waitForURL("**/editor/");
     await inEditor(page, 6);
-    await expect(page.getByRole("button", { name: "Edit Full name" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Full name", exact: true })).toBeVisible();
     await shoot(page, "app-editor-from-home");
+  });
+
+  test("asks for something before it hands a form out", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("made-fields")).toHaveText("6", { timeout: 20_000 });
+    for (const name of ["Full name", "Email address", "Pick one", "A promise", "Signature"]) await page.getByRole("checkbox", { name, exact: true }).uncheck();
+    await expect(page.getByTestId("made-fields")).toHaveText("0");
+    await expect(page.locator(".returns-none")).toBeVisible();
+    await page.getByRole("button", { name: "Download the form you just made" }).click();
+    await expect(toasts(page)).toContainText("The form asks for nothing yet.");
   });
 
   test("finds the boxes of a scan under the lamp", async ({ page }) => {
@@ -369,7 +379,7 @@ test.describe("the editor", () => {
     await page.goto("/editor/");
     await inEditor(page, 5);
     await pick(page, photo());
-    await expect(page.getByText("The finder sees 3 more places to fill in.")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText("The finder sees 3 places to fill in.")).toBeVisible({ timeout: 25_000 });
     await shoot(page, "app-editor-photo");
     await page.getByRole("button", { name: "Take them all" }).click();
     await inEditor(page, 3);
@@ -516,7 +526,7 @@ test("goes back to the last form when another one cannot be filled in", async ({
   await shoot(page, "app-fill-none");
   await page.getByRole("button", { name: "Open it in the editor" }).click();
   await page.waitForURL("**/editor/");
-  await expect(page.getByText("The finder sees 1 more place to fill in.")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("The finder sees 1 place to fill in.")).toBeVisible({ timeout: 25_000 });
 });
 
 test.describe("collecting", () => {
@@ -524,8 +534,9 @@ test.describe("collecting", () => {
     const problems = watch(page);
     await page.goto("/collect/");
     const rows = page.locator(".answers tbody tr");
-    // Six made-up people to begin with.
+    // Six made-up people to begin with. All of their answers can be seen at once.
     await expect(rows).toHaveCount(6, { timeout: 25_000 });
+    expect(await page.locator(".sheet-scroll").evaluate((table) => table.scrollWidth - table.clientWidth)).toBe(0);
     const anna = await rowing("anna.pdf", { name: "Anna, the elder", boat: "Four", swims: true });
     const bare = await PDFDocument.create();
     bare.addPage([200, 200]);
@@ -658,7 +669,17 @@ test("finds the same boxes on a page that is read from the right", async ({ page
   const faces = await page.evaluate(() => ["h1", ".cell textarea"].map((one) => getComputedStyle(document.querySelector(one) as Element).fontFamily));
   expect(faces[0]).toMatch(/commissioner/i);
   expect(faces[1]).toMatch(/courier/i);
+  expect(await page.locator("h1").evaluate((title) => Number.parseFloat(getComputedStyle(title).lineHeight) / Number.parseFloat(getComputedStyle(title).fontSize))).toBeLessThan(1.4);
   await shoot(page, "app-home-arabic");
+  // Where a table has more columns than room, the names and the crosses stay in sight on their sides.
+  await page.setViewportSize(sizes.tablet);
+  await page.goto("/collect/?lang=ar");
+  await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+  await expect(page.locator(".sheet-scroll")).toHaveAttribute("data-after", "");
+  await page.locator(".sheet-scroll").evaluate((table) => table.scrollBy(-60, 0));
+  await expect(page.locator(".sheet-scroll")).toHaveAttribute("data-before", "");
+  await shoot(page, "app-collect-arabic");
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/editor/?lang=de");
   await inEditor(page, 5);
   await shoot(page, "app-editor-german");

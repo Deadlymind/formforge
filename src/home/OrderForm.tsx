@@ -62,7 +62,11 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   const download = async () => {
     setBusy(true);
     try {
-      const { bytes } = await get();
+      const { bytes, fields } = await get();
+      if (!fields) {
+        toast.error(t("The form asks for nothing yet. Tick something in its second part."), { id: "nothing" });
+        return;
+      }
       save(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), fileName(title, "pdf", "form"));
       setToday(new Date().toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric" }));
       setStamped(composed);

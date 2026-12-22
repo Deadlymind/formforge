@@ -10,6 +10,7 @@ import { readReplies, type Returned, type Trouble } from "@/lib/replies";
 import { useSettled } from "@/lib/settled";
 import { tableWords } from "@/lib/words";
 import { Undos } from "@/ui/BarParts";
+import { edges } from "@/ui/edges";
 import { FileMenu } from "@/ui/FileMenu";
 import { useLocale } from "@/use-locale";
 import { Tally } from "./Tally";
@@ -26,6 +27,9 @@ const long = 14;
 
 /** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
 const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
+
+/** How much room an answer asks for in a table that has little of it. */
+const lengthOf = (text: string) => (text.length < 13 ? "short" : text.length > 60 ? "long" : undefined);
 
 function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; remove: (id: number) => void }) {
   return (
@@ -50,7 +54,7 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
               <span dir="auto">{row.file}</span>
             </th>
             {row.cells.map((cell, at) => (
-              <td key={table.columns[at].key} data-state={cell.state}>
+              <td key={table.columns[at].key} data-state={cell.state} data-length={cell.state === "given" ? lengthOf(cell.text) : undefined}>
                 <span dir={cell.state === "given" ? "auto" : undefined}>{cell.state === "missing" ? t("missing") : cell.state === "absent" ? t("not asked") : cell.text}</span>
               </td>
             ))}
@@ -230,7 +234,7 @@ export function CollectPage() {
         {!progress && rows.length ? (
           <>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard */}
-            <section className="sheet-scroll" data-long={rows.length > long || undefined} tabIndex={0} aria-label={t("Answers")}>
+            <section ref={edges} className="sheet-scroll" data-long={rows.length > long || undefined} tabIndex={0} aria-label={t("Answers")}>
               <Answers table={table} rows={rows.slice(0, shown)} remove={remove} />
             </section>
             {rows.length > shown ? (

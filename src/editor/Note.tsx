@@ -11,11 +11,13 @@ type Props = {
   find: Finder;
   /** Whether the places that were found are on the page. */
   looking: boolean;
+  /** Whether there are fields on the form already. */
+  begun: boolean;
   page: number;
   take: (page?: number) => void;
   rubOut: () => void;
 };
-export function Note({ tool, release, find, looking, page, take, rubOut }: Props) {
+export function Note({ tool, release, find, looking, begun, page, take, rubOut }: Props) {
   if (tool) {
     return (
       <div className="desk-note">
@@ -46,7 +48,11 @@ export function Note({ tool, release, find, looking, page, take, rubOut }: Props
   if (find.open.length) {
     return (
       <div className="desk-note desk-note-pencil">
-        <p role="status">{plural(find.open.length, "The finder sees {count} more place to fill in.", "The finder sees {count} more places to fill in.")}</p>
+        <p role="status">
+          {begun
+            ? plural(find.open.length, "The finder sees {count} more place to fill in.", "The finder sees {count} more places to fill in.")
+            : plural(find.open.length, "The finder sees {count} place to fill in.", "The finder sees {count} places to fill in.")}
+        </p>
         <button type="button" className="btn btn-small btn-main" onClick={() => take()}>
           Take them all
         </button>

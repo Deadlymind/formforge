@@ -350,7 +350,7 @@ export function Editor() {
         <div className="work-strip">
           <h2>{plural(base.kept, "This PDF has {count} field already", "This PDF has {count} fields already")}</h2>
           <p>They stay as they are, and yours are added to them. If you would rather change them too, take them over.</p>
-          <button type="button" className="btn btn-small" onClick={() => void adopt().catch(() => toast.error(t("These fields cannot be taken over. They stay as they are.")))}>
+          <button type="button" className="btn btn-small" onClick={() => void adopt().then(() => setChosen([]), () => toast.error(t("These fields cannot be taken over. They stay as they are.")))}>
             <PencilRuler size={18} aria-hidden="true" />
             Edit them too
           </button>
@@ -456,7 +456,7 @@ export function Editor() {
             <p role="status">{t("Opening {name}…", { name: opening })}</p>
           </div>
         ) : base ? (
-          <Note tool={tool} release={() => setTool(null)} find={find} looking={looking} page={at} take={(only) => takePlaces(only === undefined ? find.open : find.open.filter((one) => one.page === only))} rubOut={() => {
+          <Note tool={tool} release={() => setTool(null)} find={find} looking={looking} begun={controls.some(isField)} page={at} take={(only) => takePlaces(only === undefined ? find.open : find.open.filter((one) => one.page === only))} rubOut={() => {
             find.forget();
             setLooking(false);
           }} />

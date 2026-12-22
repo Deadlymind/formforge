@@ -95,7 +95,7 @@
 }
 .order-pair {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: 2fr 3fr;
   gap: 12px;
 }
 .order-back {

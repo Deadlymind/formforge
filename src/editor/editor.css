@@ -675,6 +675,10 @@
 .slip-pair > .cell + .cell {
   border-top: 0;
 }
+/* The names of the typefaces need a little more room than their size. */
+.slip-letters {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+}
 .slip-row.slip-pair > .btn {
   min-height: 46px;
   margin: 0;
@@ -696,7 +700,7 @@
 .slip-row > .cell + .slip-ticks {
   border-top: 1px solid var(--line);
 }
-.slip-ticks .tick {
+.slip .tick {
   font-size: 0.95rem;
 }
 .slip-aligns {
@@ -845,6 +849,7 @@
     display: none;
   }
   .work-build .work-strip {
+    display: flex;
     flex-wrap: nowrap;
     justify-content: space-between;
     padding: 8px 14px;
@@ -875,13 +880,15 @@
   }
   .work-build .page-group {
     order: 3;
-    flex: none;
+    flex: 1;
+    justify-content: start;
     border: 0;
   }
   /* Where there are no pages to turn, the page can be made larger instead. */
   .work-build .work-bar:not(:has(.page-group)) .zoom-group {
     order: 3;
     display: flex;
+    flex: 1;
     border: 0;
   }
   .work-build .zoom-group output {

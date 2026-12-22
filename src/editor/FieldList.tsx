@@ -148,7 +148,7 @@ export function FieldList({ controls, pages, page, chosen, choose, goTo, change,
               </div>
             ))
         ) : (
-          <p className="list-empty">No fields yet. Choose a kind above and draw a box on the page.</p>
+          <p className="list-empty">No fields yet. Choose a kind and draw a box on the page.</p>
         )}
         {labels.length ? (
           <details className="list-labels" open={labels.some((one) => chosen.includes(one.id)) || undefined}>

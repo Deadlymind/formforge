@@ -19,43 +19,68 @@
   max-height: max(340px, 66dvh);
   overflow-y: auto;
 }
-/* An answer stands on one line as long as it is short. */
+.collect-desk .answers {
+  --way: 1;
+  font-size: 0.92rem;
+}
+[dir="rtl"] .collect-desk .answers {
+  --way: -1;
+}
+.collect-desk .answers :is(th, td) {
+  --beside: 0 0 transparent;
+  --below: 0 0 transparent;
+  min-width: 96px;
+  max-width: none;
+  padding-inline: 10px;
+  box-shadow: var(--beside), var(--below);
+}
+.collect-desk .answers tbody :is(th, td) {
+  height: 42px;
+  padding-block: 10px 9px;
+}
+/* A short answer stands on one line. A longer one is broken when the table has no
+   room, and a very long one keeps enough of it for a few words in each line. */
 .collect-desk .answers :is(th, td) > span {
   display: block;
-  width: max-content;
-  max-width: 24ch;
-  overflow-wrap: anywhere;
+  max-width: 44ch;
+  overflow-wrap: break-word;
 }
 .collect-desk .answers thead span {
   max-width: 17ch;
 }
-.collect-desk .answers th[scope="row"],
-.collect-desk .answers thead th:first-child {
+.collect-desk .answers [data-length="short"] > span {
+  white-space: nowrap;
+}
+.collect-desk .answers [data-length="long"] > span {
+  min-width: 28ch;
+}
+/* The names of the files stay on one side and the crosses on the other. What
+   passes below them lies in their shade. */
+.collect-desk .answers :is(th[scope="row"], thead th:first-child) {
+  --beside: calc(var(--way) * 1px) 0 0 var(--line);
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
   background: var(--ground);
-  box-shadow: 1px 0 0 var(--line);
 }
-[dir="rtl"] .collect-desk .answers :is(th[scope="row"], thead th:first-child) {
-  box-shadow: -1px 0 0 var(--line);
+.collect-desk [data-before] .answers :is(th[scope="row"], thead th:first-child) {
+  --beside: calc(var(--way) * 1px) 0 0 var(--line), calc(var(--way) * 8px) 0 0 var(--pressed);
 }
 .collect-desk .answers thead :is(th, td) {
   background: var(--ground);
 }
 .collect-desk [data-long] .answers thead :is(th, td) {
+  --below: 0 1.5px 0 var(--ink);
   position: sticky;
   top: 0;
   z-index: 1;
-  box-shadow: 0 1.5px 0 var(--ink);
 }
-.collect-desk [data-long] .answers thead th:first-child {
+.collect-desk [data-long] .answers thead :is(th:first-child, td) {
   z-index: 2;
 }
 .collect-desk .answers th[scope="row"] {
   border-bottom: 1px solid var(--line);
   font-weight: 600;
-  font-size: 0.94rem;
 }
 .collect-desk .answers th[scope="row"] > span {
   max-width: 180px;
@@ -70,12 +95,28 @@
   font-size: 0.9rem;
   font-variation-settings: var(--slanted);
 }
-.answers .answers-tool,
-.answers thead td {
+.collect-desk .answers :is(.answers-tool, thead td) {
   min-width: 0;
   width: 1%;
-  padding: 4px;
+  padding: 3px;
   vertical-align: middle;
+}
+@media (pointer: fine) {
+  .answers-tool .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (min-width: 700px) {
+  .collect-desk .answers :is(.answers-tool, thead td) {
+    --beside: calc(var(--way) * -1px) 0 0 var(--line);
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+  }
+  .collect-desk [data-after] .answers :is(.answers-tool, thead td) {
+    --beside: calc(var(--way) * -1px) 0 0 var(--line), calc(var(--way) * -8px) 0 0 var(--pressed);
+  }
 }
 .collect-more {
   justify-self: center;

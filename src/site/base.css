@@ -56,8 +56,8 @@
 
 /* Arabic, Urdu, Hindi and Bengali bring a font for their own letters. Latin names
    and numbers between them, and whatever has been typed, keep the voices of this
-   site. The doubled :root outweighs the shared style sheet of the languages. */
-html:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
+   site. The repeated :root outweighs the shared style sheet of the languages. */
+html:root:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
   --sans: "Loadout Script", var(--font-text), "Segoe UI", system-ui, sans-serif;
   --type: "Loadout Script", var(--font-typed), "Courier New", Courier, monospace;
 

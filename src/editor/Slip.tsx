@@ -175,7 +175,7 @@ function Lettering({ control, edit }: { control: Control; edit: SlipProps["edit"
   return (
     <fieldset className="slip-row" onKeyDown={keepArrows}>
       <legend>Lettering</legend>
-      <div className="slip-pair">
+      <div className="slip-pair slip-letters">
         <NumberCell label={t("Text size")} value={control.font} min={6} max={control.kind === "Label" ? 72 : 36} set={(font) => edit([id], (one) => ({ ...one, font }), `font-${id}`)} />
         <label className="cell">
           <span>Typeface</span>
@@ -246,9 +246,9 @@ function Contents({ control, edit }: { control: Control; edit: SlipProps["edit"]
       <label className="cell">
         <span>Initial text</span>
         {kind === "Paragraph" ? (
-          <textarea rows={3} value={value} maxLength={4000} dir="auto" data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
+          <textarea rows={3} value={value} maxLength={4000} dir={value ? "auto" : undefined} data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
         ) : (
-          <input value={value} maxLength={2000} dir="auto" data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
+          <input value={value} maxLength={2000} dir={value ? "auto" : undefined} data-user-content="" placeholder={t("Leave blank for the recipient")} onChange={(event) => set({ value: event.currentTarget.value }, `value-${id}`)} />
         )}
       </label>
       <label className="cell">
