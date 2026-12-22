@@ -36,15 +36,10 @@
   height: 42px;
   padding-block: 10px 9px;
 }
-/* A short answer stands on one line. A longer one is broken when the table has no
-   room, but there is always enough of it for a few words in each line. */
+/* When the table has no room, a long answer still gets a few words into each line. */
 .collect-desk .answers :is(th, td) > span {
   display: block;
   max-width: 44ch;
-  overflow-wrap: break-word;
-}
-.collect-desk .answers [data-length="short"] > span {
-  white-space: nowrap;
 }
 .collect-desk .answers [data-length="line"] > span {
   min-width: 14ch;
@@ -90,16 +85,19 @@
   font-weight: 600;
 }
 .collect-desk .answers th[scope="row"] > span {
-  display: flex;
-  max-width: 190px;
+  display: grid;
+  grid-template-columns: var(--cut, auto) auto;
+  width: fit-content;
   white-space: pre;
+}
+/* A long name has all the room there is. In a crowded table its middle is left out. */
+.collect-desk .answers th[data-cut] {
+  --cut: minmax(0, max-content);
+  min-width: 190px;
 }
 .collect-desk .answers th[scope="row"] > span > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.collect-desk .answers th[scope="row"] > span > :last-child {
-  flex: none;
 }
 .answers td[data-state="absent"] {
   --voice: var(--sans);
@@ -263,8 +261,9 @@
 }
 
 @media (max-width: 640px) {
-  .collect-desk .answers th[scope="row"] > span {
-    max-width: 112px;
+  .collect-desk .answers th[scope="row"] {
+    --cut: minmax(0, max-content);
+    min-width: min(142px, var(--longest) * 0.56em + 20px);
   }
   .collect-troubles li {
     grid-template-columns: minmax(0, 1fr);

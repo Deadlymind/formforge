@@ -276,7 +276,14 @@ test.describe("the editor", () => {
   test("draws fields, groups answers and sets the order of the Tab key", async ({ page }) => {
     await page.goto("/editor/");
     await inEditor(page, 5);
-    await page.getByRole("button", { name: /What to do with this file/ }).click();
+    const files = page.getByRole("button", { name: /What to do with this file/ });
+    await files.click();
+    await expect(page.locator(".file-menu")).toBeVisible();
+    // In a window of another width the menu would hang in the wrong place.
+    await page.setViewportSize({ width: 1180, height: 720 });
+    await expect(page.locator(".file-menu")).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await files.click();
     await page.getByRole("button", { name: "Start with an empty page" }).click();
     await inEditor(page, 0);
     await shoot(page, "app-editor-blank");

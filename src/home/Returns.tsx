@@ -11,6 +11,7 @@ import { plural, t } from "@/i18n";
 import { save, toast } from "@/kit";
 import { hand } from "@/lib/handoff";
 import { tableWords } from "@/lib/words";
+import { Answer } from "@/ui/Answer";
 import { Paper, type PaperAnswers } from "@/ui/Paper";
 import { useLocale } from "@/use-locale";
 import { type Answered, answers, saidBy } from "./people";
@@ -115,7 +116,7 @@ export function Returns({ composed, made }: { composed: Composed; made: Made | n
                   <tr>
                     {columns.map((column) => (
                       <th key={column.key} scope="col">
-                        {column.title}
+                        <bdi>{column.title}</bdi>
                       </th>
                     ))}
                   </tr>
@@ -124,9 +125,7 @@ export function Returns({ composed, made }: { composed: Composed; made: Made | n
                   {rows.map((row, at) => (
                     <tr key={row.id} data-in={at < done}>
                       {row.cells.map((cell, index) => (
-                        <td key={columns[index].key} data-state={at < done ? cell.state : undefined}>
-                          {at < done ? <span dir={cell.state === "given" ? "auto" : undefined}>{cell.state === "missing" ? t("missing") : cell.text}</span> : null}
-                        </td>
+                        <Answer key={columns[index].key} cell={at < done ? cell : undefined} />
                       ))}
                     </tr>
                   ))}

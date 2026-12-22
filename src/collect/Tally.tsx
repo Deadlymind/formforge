@@ -24,11 +24,15 @@ export function Tally({ column, counts }: { column: Column; counts: readonly { t
   const most = Math.max(1, ...counts.map((one) => one.count));
   return (
     <section className="tally">
-      <h3>{column.title}</h3>
+      <h3>
+        <bdi>{column.title}</bdi>
+      </h3>
       <dl>
         {counts.map(({ text, count }, row) => (
           <div key={text}>
-            <dt>{text}</dt>
+            <dt>
+              <bdi>{text}</bdi>
+            </dt>
             <dd>
               <span className="tally-count">{count}</span>
               {most <= mostStrokes ? (

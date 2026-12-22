@@ -431,15 +431,6 @@
   min-width: 80px;
   padding-inline: 10px;
 }
-/* Names and dates stay in one piece where there is room for them. */
-@media (min-width: 1360px) {
-  .returns .answers td > span {
-    display: block;
-    width: max-content;
-    max-width: 18ch;
-    overflow-wrap: anywhere;
-  }
-}
 .returns-none {
   padding: 28px;
   border: 2px dashed var(--line);

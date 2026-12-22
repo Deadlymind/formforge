@@ -29,6 +29,7 @@
   max-width: 76ch;
   font-size: 0.98rem;
   line-height: 1.35;
+  text-wrap: balance;
 }
 .work-strip > .btn {
   margin-inline-start: auto;

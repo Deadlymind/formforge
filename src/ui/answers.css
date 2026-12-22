@@ -45,6 +45,13 @@
   font-family: var(--type);
   line-height: 1.3;
 }
+/* A name or a date stays in one piece. Only a long answer is broken, anywhere if need be. */
+.answers [data-length="short"] {
+  white-space: nowrap;
+}
+.answers :is([data-length="line"], [data-length="long"]) {
+  overflow-wrap: anywhere;
+}
 .answers td[data-state="missing"] {
   color: var(--stamp);
   font-weight: 700;

@@ -9,6 +9,7 @@ import { take } from "@/lib/handoff";
 import { readReplies, type Returned, type Trouble } from "@/lib/replies";
 import { useSettled } from "@/lib/settled";
 import { tableWords } from "@/lib/words";
+import { Answer, lengthOf } from "@/ui/Answer";
 import { Undos } from "@/ui/BarParts";
 import { edges } from "@/ui/edges";
 import { FileMenu } from "@/ui/FileMenu";
@@ -28,9 +29,6 @@ const long = 14;
 /** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
 const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
 
-/** How much room a text asks for in a table that has little of it. */
-const lengthOf = (text: string) => (text.length < 13 ? "short" : text.length > 60 ? "long" : text.length > 24 ? "line" : undefined);
-
 /** Copies of a form often differ only at the end of their names: "form (2).pdf". A long name is cut before that. */
 function cutAt(name: string): number {
   const at = name.search(/(?:[\s_(-][^\s_(-]{0,8})?\.[a-z0-9]{1,5}$/i);
@@ -38,8 +36,9 @@ function cutAt(name: string): number {
 }
 
 function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; remove: (id: number) => void }) {
+  const longest = rows.reduce((most, row) => Math.max(most, row.file.length), 0);
   return (
-    <table className="answers" data-user-content="">
+    <table className="answers" style={{ "--longest": longest } as React.CSSProperties} data-user-content="">
       <thead>
         <tr>
           <th scope="col">
@@ -47,7 +46,9 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
           </th>
           {table.columns.map((column) => (
             <th key={column.key} scope="col" data-length={lengthOf(column.title)}>
-              <span>{column.title}</span>
+              <span>
+                <bdi>{column.title}</bdi>
+              </span>
             </th>
           ))}
           <td />
@@ -56,16 +57,14 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
       <tbody>
         {rows.map((row) => (
           <tr key={row.id}>
-            <th scope="row" title={row.file} aria-label={row.file}>
+            <th scope="row" title={row.file} aria-label={row.file} data-cut={row.file.length > 24 || undefined}>
               <span dir="auto">
                 <span>{row.file.slice(0, cutAt(row.file))}</span>
                 <span>{row.file.slice(cutAt(row.file))}</span>
               </span>
             </th>
             {row.cells.map((cell, at) => (
-              <td key={table.columns[at].key} data-state={cell.state} data-length={cell.state === "given" ? lengthOf(cell.text) : undefined}>
-                <span dir={cell.state === "given" ? "auto" : undefined}>{cell.state === "missing" ? t("missing") : cell.state === "absent" ? t("not asked") : cell.text}</span>
-              </td>
+              <Answer key={table.columns[at].key} cell={cell} />
             ))}
             <td className="answers-tool">
               <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: row.file })} title={t("Remove {name}", { name: row.file })} onClick={() => remove(row.id)}>
@@ -154,6 +153,7 @@ export function CollectPage() {
     void take("collect").then((handed) => {
       if (handed) void add(handed.files);
       else if (!present.current.replies.length) void example();
+      else setLooked(true);
     });
   }, [isRestored, add, example]);
   useEffect(() => {

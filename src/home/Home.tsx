@@ -47,7 +47,7 @@ export function Home() {
         <button type="button" className="finish-attach" onClick={intake.pick}>
           <FileUp size={34} strokeWidth={1.75} aria-hidden="true" />
           <strong>Attach it here</strong>
-          <span>A PDF, or a photo or scan as PNG, JPG or WebP. Up to 40 MB and 300 pages.</span>
+          <span>A PDF, or a photo or scan as PNG, JPG or WebP. Up to 40&nbsp;MB and 300&nbsp;pages.</span>
         </button>
         <a href="/fill/">
           <PenLine size={24} strokeWidth={1.75} aria-hidden="true" />
