@@ -7,7 +7,7 @@ export const metadata = pageMetadata("/faq/", "FAQ · FormForge", "Answers about
 const questions: { ask: string; say: string[] }[] = [
   {
     ask: "Where are my files processed?",
-    say: ["On your own device, in this tab. There is no server that could receive them. Switch your connection off and everything here goes on working."],
+    say: ["On your own device, in this tab. There is no server that could receive them. Once the pages have been loaded, they work without a connection too."],
   },
   {
     ask: "Which programs can open the forms?",

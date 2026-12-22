@@ -1,13 +1,16 @@
 "use client";
 import { ClipboardList, FileUp, PenLine } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@/i18n";
+import { browserPen } from "@/engine/paint";
+import { rtl, t } from "@/i18n";
 import { toast, useDraft, useIntake } from "@/kit";
 import { hand } from "@/lib/handoff";
+import { planWords } from "@/lib/words";
+import { useComposed } from "@/ui/Paper";
 import { useLocale } from "@/use-locale";
 import { Lamp } from "./Lamp";
 import { OrderForm } from "./OrderForm";
-import { firstOrder, type Order } from "./order";
+import { firstOrder, type Order, planOf } from "./order";
 import { Returns } from "./Returns";
 import type { Made } from "./use-issued";
 import "./home.css";
@@ -20,6 +23,8 @@ export function Home() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: written again in another language
   useEffect(() => setExample(firstOrder()), [lang]);
   const order = own ?? example;
+  const plan = planOf(order);
+  const composed = useComposed(plan, planWords(plan), browserPen.measure, rtl());
   useDraft<Order>("order", own, setOwn);
   const change = useCallback((part: Partial<Order>) => setOwn((before) => ({ ...(before ?? firstOrder()), ...part })), []);
   const [made, setMade] = useState<Made | null>(null);
@@ -34,9 +39,9 @@ export function Home() {
   return (
     <div className="home">
       {intake.field}
-      <OrderForm order={order} change={change} attach={intake.pick} onMade={setMade} />
+      <OrderForm order={order} composed={composed} change={change} attach={intake.pick} onMade={setMade} />
       <Lamp />
-      <Returns made={made} />
+      <Returns composed={composed} made={made?.composed === composed ? made : null} />
       <section className="finish">
         <h2>Got a form already?</h2>
         <button type="button" className="finish-attach" onClick={intake.pick}>

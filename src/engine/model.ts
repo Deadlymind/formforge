@@ -200,6 +200,39 @@ export function readingOrder(controls: readonly Control[], rtl = false): Control
   return rows.flatMap((row) => row.items.sort((a, b) => (rtl ? b.x + b.w - (a.x + a.w) : a.x - b.x)));
 }
 
+/** The number of every field in the order of the Tab key. The buttons of one question are one field, and share theirs. */
+export function numbered(controls: readonly Control[]): Map<number, number> {
+  const numbers = new Map<number, number>();
+  const questions = new Map<string, number>();
+  let count = 0;
+  for (const one of controls) {
+    if (!isField(one)) continue;
+    const known = one.kind === "Radio" ? questions.get(one.name) : undefined;
+    if (known === undefined) count += 1;
+    if (one.kind === "Radio") questions.set(one.name, known ?? count);
+    numbers.set(one.id, known ?? count);
+  }
+  return numbers;
+}
+/** How many fields a form has, as its readers count them. */
+export const countFields = (controls: readonly Control[]): number => Math.max(0, ...numbered(controls).values());
+
+/** Puts new controls where a reader would come across them. The others keep their order. */
+export function insert(controls: readonly Control[], made: readonly Control[], rtl = false): Control[] {
+  const all = [...controls];
+  for (const one of made) {
+    const page = readingOrder([...all.filter((other) => other.page === one.page), one], rtl);
+    const before = page[page.indexOf(one) - 1];
+    // Behind the field that is read before it, or in front of its whole page.
+    const at = before ? all.indexOf(before) + 1 : all.findIndex((other) => other.page >= one.page);
+    all.splice(at < 0 ? all.length : at, 0, one);
+  }
+  return byPage(all);
+}
+
+/** The pages in their order, and the fields of every page in the order they had. */
+export const byPage = (controls: readonly Control[]): Control[] => [...controls].sort((a, b) => a.page - b.page);
+
 /** Moves controls so that they stand right before another one, or last. */
 export function reorder(controls: readonly Control[], ids: readonly number[], before: number | null): Control[] {
   const moving = controls.filter((one) => ids.includes(one.id));

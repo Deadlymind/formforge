@@ -46,4 +46,5 @@ export const planOf = (order: Order): Plan => ({
   back: order.back,
   address: order.address,
   by: order.by ? writtenDate(order.by) : "",
+  signed: !!order.signature,
 });

@@ -66,6 +66,27 @@ describe("the finder", () => {
     expect(said(suggest({ marks, words: printed })).toSorted()).toEqual(wanted.toSorted());
   });
 
+  it("reads a form in Arabic from the right", () => {
+    const arabic: ClaimWords = { title: "مطالبة بمظلة ضائعة", number: "رقم المطالبة", name: "اسمك", email: "البريد الإلكتروني", place: "أين رأيتها آخر مرة؟", day: "في أي يوم؟", look: "هي", black: "سوداء", plain: "بلون آخر", broken: "مكسورة", rain: "هل كان المطر يهطل؟", yes: "نعم", no: "لا", story: "كيف افترقتما؟", signature: "توقيع المالك", date: "التاريخ" };
+    const drawing = claim(arabic, measureText, true);
+    const { marks } = readPixels(photograph(drawing, 1240, 0), drawing.width);
+    // Every word by itself, the way a PDF holds them.
+    const printed = drawing.prints.flatMap((one) => {
+      let edge = one.x + one.w;
+      return one.text.split(" ").map((text) => {
+        const w = measureText(text, one.size, "Helvetica", one.bold);
+        edge -= w;
+        const word = { text, x: edge, y: one.y + one.size * 0.25, w, h: one.size * 0.72 };
+        edge -= one.size * 0.28;
+        return word;
+      });
+    });
+    const { number, name, email, place, day, black, plain, broken, rain, yes, no, story, signature, date } = arabic;
+    expect(said(suggest({ marks, words: printed })).map((one) => one.replace("؟", "?"))).toEqual(
+      [`Text ${number}`, `Text ${name}`, `Text ${email}`, `Text ${place}`, `Text ${day}`, `Checkbox ${black}`, `Checkbox ${plain}`, `Checkbox ${broken}`, `Radio ${rain} ${yes}`, `Radio ${rain} ${no}`, `Paragraph ${story}`, `Signature ${signature}`, `Text ${date}`].map((one) => one.replace("؟", "?")),
+    );
+  });
+
   it("finds nothing on a letter", async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([595, 842]);

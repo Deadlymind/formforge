@@ -33,18 +33,19 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
   const list = useId();
   const { kind, name, title, options, required, readOnly, limit, comb, secret, open } = question;
   const value = answerTo(question, answering);
+  const missing = (strict && isMissing(question, answering)) || undefined;
   const shared = {
     id: idOf(question, place),
     "aria-label": title,
     "aria-required": required || undefined,
-    "aria-invalid": (strict && isMissing(question, answering)) || undefined,
+    "aria-invalid": missing,
     title: title,
     disabled: readOnly,
   };
   if (kind === "Signature") {
     const signature = answering.signatures[name];
     return (
-      <button type="button" {...shared} aria-required={undefined} aria-invalid={undefined} data-missing={shared["aria-invalid"]} className="fill-sign" aria-label={signature ? t("{label}: signed", { label: title }) : t("Sign: {label}", { label: title })} onClick={() => sign(question)}>
+      <button type="button" id={shared.id} title={title} disabled={readOnly} data-missing={missing} className="fill-sign" aria-label={signature ? t("{label}: signed", { label: title }) : t("Sign: {label}", { label: title })} onClick={() => sign(question)}>
         {signature ? (
           <SignatureInk signature={signature} />
         ) : (

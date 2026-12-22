@@ -117,7 +117,7 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
   const [signing, setSigning] = useState<Question | null>(null);
   const [flatten, setFlatten] = useState(false);
   const [busy, setBusy] = useState(false);
-  const desk = useRef<HTMLDivElement>(null);
+  const [desk, setDesk] = useState<HTMLElement | null>(null);
   const wide = useWide(desk);
 
   useEffect(() => {
@@ -200,7 +200,7 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
     <>
       <div className="work-bar">
         {lead}
-        <div className="work-group work-switch" role="group" aria-label={t("Show the form")}>
+        <fieldset className="work-group work-switch" aria-label={t("Show the form")}>
           <button type="button" aria-pressed={!asList} onClick={() => setAsList(false)}>
             <FileText size={18} aria-hidden="true" />
             As a page
@@ -209,7 +209,7 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
             <List size={18} aria-hidden="true" />
             As a list
           </button>
-        </div>
+        </fieldset>
         {asList ? null : (
           <div className="work-group">
             <button type="button" className="icon-btn" aria-label="Zoom out" title={t("Zoom out")} disabled={zoom <= 100} onClick={() => setZoom((now) => Math.max(100, now - 25))}>
@@ -230,7 +230,7 @@ export function FillView({ bytes, name, answering, change, lead, extra }: Props)
         </button>
       </div>
 
-      <div ref={desk} className="work-desk">
+      <div ref={setDesk} className="work-desk">
         {problem ? (
           <p className="work-problem" role="alert" data-user-content="">
             {problem}

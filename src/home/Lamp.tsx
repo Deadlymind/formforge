@@ -13,6 +13,7 @@ import { rtl, t } from "@/i18n";
 import { toast } from "@/kit";
 import { hand } from "@/lib/handoff";
 import { useNear } from "@/lib/useWide";
+import { kindLook } from "@/editor/kinds";
 import { claimWords, kindNames } from "@/lib/words";
 import { useLocale } from "@/use-locale";
 
@@ -37,7 +38,7 @@ export function Lamp() {
   const near = useNear(section);
   const [seen, setSeen] = useState<Seen | null>(null);
   const [failed, setFailed] = useState(false);
-  const [lamp, setLamp] = useState(46);
+  const [lamp, setLamp] = useState(62);
   const [busy, setBusy] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page is printed again in another language
@@ -103,12 +104,16 @@ export function Lamp() {
         <p className="lamp-count" role="status">
           {seen ? t("{count} of {total} fields found", { count: fields(lit).length, total: fields(found).length }) : failed ? t("The sample page could not be read. Reload the page to try again.") : t("Reading the sample page…")}
         </p>
-        <ol className="lamp-names typed" data-user-content="">
-          {fields(found).map((one) => (
-            <li key={`${one.x} ${one.y}`} data-lit={passed(one)}>
-              {one.name}
-            </li>
-          ))}
+        <ol className="lamp-names typed" data-user-content="" style={{ "--rows": fields(found).length || 12 } as React.CSSProperties}>
+          {fields(lit).map((one) => {
+            const { icon: Icon } = kindLook[one.kind];
+            return (
+              <li key={`${one.x} ${one.y}`}>
+                <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
+                <span>{one.name}</span>
+              </li>
+            );
+          })}
         </ol>
       </div>
       <div className="lamp-bed">
@@ -127,18 +132,20 @@ export function Lamp() {
             }}
           >
             <canvas ref={sheet} width={1400} height={988} role="img" aria-label={t("A scanned claim for a lost umbrella")} data-ready={!!seen} />
-            <svg className="lamp-found" viewBox={`0 0 ${paper.width} ${paper.height}`} aria-hidden="true" style={{ rotate: `${seen?.angle ?? 0}rad` }}>
-              {found.map((one) => (
-                <g key={`${one.x} ${one.y}`} data-lit={passed(one)}>
-                  {one.kind === "Radio" ? <circle cx={one.x + one.w / 2} cy={one.y + one.h / 2} r={one.w / 2 + 1.5} /> : <rect x={one.x + 1} y={one.y + 1} width={one.w - 2} height={one.h - 2} />}
-                  {one.w > 60 ? (
-                    <text x={right ? one.x + one.w - 6 : one.x + 6} y={one.y + Math.min(one.h, 24) / 2 + 4.2} textAnchor={right ? "end" : "start"}>
-                      {one.name}
-                    </text>
-                  ) : null}
-                </g>
-              ))}
-            </svg>
+            <div className="lamp-lit">
+              <svg className="lamp-found" viewBox={`0 0 ${paper.width} ${paper.height}`} aria-hidden="true" style={{ rotate: `${seen?.angle ?? 0}rad` }}>
+                {found.map((one) => (
+                  <g key={`${one.x} ${one.y}`}>
+                    {one.kind === "Radio" ? <circle cx={one.x + one.w / 2} cy={one.y + one.h / 2} r={one.w / 2 + 1.5} /> : <rect x={one.x + 1} y={one.y + 1} width={one.w - 2} height={one.h - 2} />}
+                    {one.w > 60 ? (
+                      <text x={right ? one.x + one.w - 6 : one.x + 6} y={one.y + Math.min(one.h, 24) / 2 + 4.2} textAnchor={right ? "end" : "start"}>
+                        {one.name}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+              </svg>
+            </div>
             <span className="lamp-light" aria-hidden="true" />
           </div>
         </div>

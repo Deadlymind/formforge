@@ -3,16 +3,16 @@
 // the PDF beside it, with the same engine that the editor uses.
 import { Download, FileUp, PencilRuler, ScanText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Ask } from "@/engine/compose";
+import type { Ask, Composed } from "@/engine/compose";
 import { browserPen } from "@/engine/paint";
-import { rtl, t } from "@/i18n";
+import { t } from "@/i18n";
 import { fileName, readableSize, save, toast } from "@/kit";
 import { hand } from "@/lib/handoff";
-import { planWords } from "@/lib/words";
-import { Paper, useComposed } from "@/ui/Paper";
+import { Growing } from "@/ui/Growing";
+import { Paper } from "@/ui/Paper";
 import { SignPad } from "@/ui/SignPad";
 import { useLocale } from "@/use-locale";
-import { type Order, planOf, type Source } from "./order";
+import type { Order, Source } from "./order";
 import { type Made, useIssued } from "./use-issued";
 
 const sources: { id: Source; title: string }[] = [
@@ -34,16 +34,16 @@ const parts: { id: Ask; title: string }[] = [
 
 type Props = {
   order: Order;
+  /** The page that comes of it. */
+  composed: Composed;
   change: (part: Partial<Order>) => void;
   /** Opens the file picker, for a PDF or a photo of a form. */
   attach: () => void;
   onMade: (made: Made) => void;
 };
 
-export function OrderForm({ order, change, attach, onMade }: Props) {
+export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   useLocale();
-  const plan = planOf(order);
-  const composed = useComposed(plan, planWords(plan), browserPen.measure, rtl());
   const title = order.title.trim() || t("Untitled form");
   const { made, failed, get } = useIssued(composed, order.signature, title);
   const [busy, setBusy] = useState(false);
@@ -119,7 +119,7 @@ export function OrderForm({ order, change, attach, onMade }: Props) {
             {fromIdea ? (
               <label className="cell order-title">
                 <span>What is the form called?</span>
-                <input value={order.title} maxLength={120} onChange={(event) => change({ title: event.currentTarget.value })} />
+                <Growing value={order.title} maxLength={120} set={(title) => change({ title })} />
               </label>
             ) : (
               <button type="button" className="attach" onClick={attach}>
@@ -151,18 +151,18 @@ export function OrderForm({ order, change, attach, onMade }: Props) {
               <div className="order-pair">
                 <label className="cell">
                   <span>The question</span>
-                  <input value={order.question} maxLength={120} onChange={(event) => change({ question: event.currentTarget.value })} />
+                  <Growing value={order.question} maxLength={120} set={(question) => change({ question })} />
                 </label>
                 <label className="cell">
                   <span>Its answers, with commas between them</span>
-                  <input value={order.answers} maxLength={300} onChange={(event) => change({ answers: event.currentTarget.value })} />
+                  <Growing value={order.answers} maxLength={300} set={(answers) => change({ answers })} />
                 </label>
               </div>
             ) : null}
             {order.asks.includes("own") ? (
               <label className="cell">
                 <span>Your own question</span>
-                <input value={order.own} maxLength={160} onChange={(event) => change({ own: event.currentTarget.value })} />
+                <Growing value={order.own} maxLength={160} set={(own) => change({ own })} />
               </label>
             ) : null}
             {fromIdea ? null : <p className="note">Not needed. The form you attach already says it.</p>}

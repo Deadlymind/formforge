@@ -11,10 +11,11 @@ import { tableWords } from "@/lib/words";
 import { FileMenu } from "@/ui/FileMenu";
 import { useLocale } from "@/use-locale";
 import { Tally } from "./Tally";
+import "@/ui/answers.css";
 import "@/ui/work.css";
 import "./collect.css";
 
-type Pile = { replies: Returned[]; /** Made up, for a first look. */ example?: boolean };
+type Pile = { replies: Returned[]; /** Made up, for a first look, in this language. */ example?: string };
 const none: Pile = { replies: [] };
 /** So many rows are drawn at once. The table that is saved always has all of them. */
 const page = 200;
@@ -92,10 +93,11 @@ export function CollectPage() {
     [set],
   );
   const example = useCallback(async () => {
+    const spoken = locale();
     try {
       const { exampleReplies } = await import("@/lib/examples");
       const result = await readReplies(await exampleReplies(), [], () => undefined);
-      if (!present.current.replies.length || present.current.example) reset({ replies: result.replies, example: true });
+      if (!present.current.replies.length || present.current.example) reset({ replies: result.replies, example: spoken });
     } catch {
       toast.error(t("The example could not be made. Add your own forms instead."));
     } finally {
@@ -113,11 +115,8 @@ export function CollectPage() {
       else if (!present.current.replies.length) void example();
     });
   }, [draft.ready, add, example]);
-  const spoken = useRef(lang);
   useEffect(() => {
-    if (spoken.current === lang) return;
-    spoken.current = lang;
-    if (isExample) void example();
+    if (isExample && isExample !== lang) void example();
   }, [lang, isExample, example]);
 
   const { forget } = draft;
@@ -229,9 +228,9 @@ export function CollectPage() {
         {!progress && rows.length ? (
           <>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard */}
-            <div className="sheet-scroll" tabIndex={0} role="region" aria-label={t("Answers")}>
+            <section className="sheet-scroll" tabIndex={0} aria-label={t("Answers")}>
               <Answers table={table} rows={rows.slice(0, shown)} remove={remove} />
-            </div>
+            </section>
             {rows.length > shown ? (
               <button type="button" className="btn btn-small collect-more" onClick={() => setShown(rows.length)}>
                 {t("Show all {count} rows", { count: rows.length })}

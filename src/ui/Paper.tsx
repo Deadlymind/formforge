@@ -84,10 +84,10 @@ export function Paper({ composed, measure, seal, answers, signature, label }: Pr
             {ticked ? control.kind === "Radio" ? <circle className="paper-answer" cx={w / 2} cy={h / 2} r={w * 0.27} /> : <path className="paper-tick" d={`M${w * 0.2} ${h * 0.2}L${w * 0.8} ${h * 0.8}M${w * 0.8} ${h * 0.2}L${w * 0.2} ${h * 0.8}`} /> : null}
             {control.kind === "Signature" && signature ? <Ink box={{ x: 0, y: 0, w, h }} signature={signature} /> : null}
             {answer && ["Text", "Paragraph"].includes(control.kind) ? (
-              <text className="paper-answer" fontSize={11} fontFamily={stacks.Courier}>
-                {(control.kind === "Text" ? [answer] : wrap(answer, w - 8, (line) => measure(line, 11, "Courier"))).map((line, at) => (
+              <text className="paper-answer" fontSize={control.font} fontFamily={stacks.Courier}>
+                {(control.kind === "Text" ? [answer] : wrap(answer, w - 8, (line) => measure(line, control.font, "Courier"))).map((line, at) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: lines of one text
-                  <tspan key={at} x={5} y={control.kind === "Text" ? h / 2 + 4 : 14 + at * 13.5}>
+                  <tspan key={at} x={5} y={control.kind === "Text" ? h / 2 + control.font * 0.36 : control.font * (1.27 + at * 1.23)}>
                     {line}
                   </tspan>
                 ))}

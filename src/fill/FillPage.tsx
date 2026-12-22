@@ -3,7 +3,7 @@
 import { FileUp, PencilRuler, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { maxBytes } from "@/engine/model";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { toast, useCommands, useDraft, useIntake } from "@/kit";
 import { hand, take } from "@/lib/handoff";
 import { FileMenu } from "@/ui/FileMenu";
@@ -12,7 +12,7 @@ import { type Answering, nothing } from "./form";
 import { FillView } from "./FillView";
 import "@/ui/work.css";
 
-type Paper = { name: string; bytes: Uint8Array; answering: Answering; /** Made up, for a first look. */ example?: boolean };
+type Paper = { name: string; bytes: Uint8Array; answering: Answering; /** Made up, for a first look, in this language. */ example?: string };
 
 const untouched = ({ answering }: Paper) => !Object.keys(answering.answers).length && !Object.keys(answering.signatures).length;
 const filed = ({ name, bytes }: Paper) => new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" });
@@ -37,10 +37,11 @@ export function FillPage() {
   }, []);
   const example = useCallback(async () => {
     setFailed(false);
+    const spoken = locale();
     try {
       const { exampleForm } = await import("@/lib/examples");
       const { name, bytes } = await exampleForm();
-      setPaper((before) => (before && !before.example ? before : { name, bytes, answering: nothing, example: true }));
+      setPaper((before) => (before && !before.example ? before : { name, bytes, answering: nothing, example: spoken }));
     } catch {
       setFailed(true);
     }
@@ -57,11 +58,8 @@ export function FillPage() {
     });
   }, [draft.ready, isEmpty, open, example]);
   // The example is written again when the language changes, unless someone has started on it.
-  const spoken = useRef(lang);
   useEffect(() => {
-    if (spoken.current === lang) return;
-    spoken.current = lang;
-    if (paper?.example && untouched(paper)) void example();
+    if (paper?.example && paper.example !== lang && untouched(paper)) void example();
   }, [lang, paper, example]);
 
   const intake = useIntake({ accept: ".pdf", dropText: t("Drop the form to fill it in"), onFiles: ([file]) => void open(file) });

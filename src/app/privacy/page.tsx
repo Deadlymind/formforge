@@ -38,7 +38,7 @@ export default function Page() {
           <Cross />
           <div className="text-body">
             <h2>You can check all of this</h2>
-            <p>The source of this site is public. Or open the editor, switch your connection off, and see that nothing changes.</p>
+            <p>The source of this site is public. Or open the editor, switch your connection off, and make a form without it.</p>
             <a className="btn" href={site.source} target="_blank" rel="noreferrer">
               Read the source
             </a>

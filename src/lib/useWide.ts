@@ -1,16 +1,15 @@
 "use client";
 import { type RefObject, useEffect, useState } from "react";
 
-/** How wide an element is, in CSS pixels. 0 until it is known. */
-export function useWide(ref: RefObject<HTMLElement | null>): number {
+/** How wide an element is, in CSS pixels. 0 until it is known. Takes the element itself, because it may come and go. */
+export function useWide(element: HTMLElement | null): number {
   const [wide, setWide] = useState(0);
   useEffect(() => {
-    const element = ref.current;
     if (!element) return;
-    const watcher = new ResizeObserver(([entry]) => setWide(Math.round(entry.contentRect.width)));
+    const watcher = new ResizeObserver(([entry]) => setWide(Math.floor(entry.contentRect.width)));
     watcher.observe(element);
     return () => watcher.disconnect();
-  }, [ref]);
+  }, [element]);
   return wide;
 }
 

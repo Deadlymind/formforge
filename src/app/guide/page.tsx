@@ -76,7 +76,7 @@ export default function Page() {
 
       <section className="text-more">
         <h2>Everything you can put on a page</h2>
-        <p>Try them. Besides these there is the label, which is not a field but text printed on the page.</p>
+        <p>Try them. Besides these you can print text on the page, which is not a field but tells people what to do.</p>
         <Kinds />
       </section>
 

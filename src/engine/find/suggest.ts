@@ -20,13 +20,16 @@ export type Found = Box & {
 const right = (box: Box) => box.x + box.w;
 const bottom = (box: Box) => box.y + box.h;
 const middle = (box: Box) => box.y + box.h / 2;
-const join = (words: readonly Word[]) => {
-  const text = words.map((one) => one.text.trim()).filter(Boolean);
-  return (/^[\u0590-\u08ff]/.test(text[0] ?? "") ? text.reverse() : text).join(" ");
-};
+const join = (words: readonly Word[]) =>
+  words
+    .map((one) => one.text.trim())
+    .filter(Boolean)
+    .join(" ");
+/** Letters of the scripts that are written from right to left. */
+const leftward = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
-/** Puts the pieces of each line of text together, up to the first wide gap. */
-export function phrases(words: readonly Word[]): Word[] {
+/** Puts the pieces of each line of text together, up to the first wide gap. In a `mirror`, other scripts run backwards. */
+export function phrases(words: readonly Word[], mirror = false): Word[] {
   const lines: Word[] = [];
   const loose = words.filter((one) => one.w > 0.5 && one.h > 1).sort((a, b) => a.x - b.x);
   const parts = new Map<Word, Word[]>();
@@ -43,7 +46,12 @@ export function phrases(words: readonly Word[]): Word[] {
       parts.set(fresh, [word]);
     }
   }
-  return lines.map((line) => ({ ...line, text: join(parts.get(line) ?? []) })).sort((a, b) => a.y - b.y || a.x - b.x);
+  return lines
+    .map((line) => {
+      const pieces = parts.get(line) ?? [];
+      return { ...line, text: join(leftward.test(pieces.map((one) => one.text).join("")) === mirror ? pieces : pieces.reverse()) };
+    })
+    .sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 const near = 3;
@@ -92,9 +100,28 @@ function combs(cells: readonly Box[]): { run: Box; cells: Box[] }[] {
 }
 
 type Search = { marks: Marks; words: readonly Word[]; /** Places that are taken already. */ taken?: readonly Box[] };
-export function suggest({ marks, words, taken = [] }: Search): Found[] {
+/** The places to write in, in the order in which they are read. */
+export function suggest(search: Search): Found[] {
+  const { marks, words, taken = [] } = search;
+  const isLeftward = words.filter((one) => leftward.test(one.text)).length > words.filter((one) => /\p{L}/u.test(one.text)).length / 2;
+  if (!isLeftward) return spot(search, false);
+  // In Arabic, words stand on the other side of their boxes. In a mirror they stand where the rules expect them.
+  const { width } = marks;
+  const flip = <T extends Box>(one: T): T => ({ ...one, x: width - one.x - one.w });
+  const turned: Marks = {
+    ...marks,
+    across: marks.across.map((line) => ({ ...line, from: width - line.to, to: width - line.from })),
+    down: marks.down.map((line) => ({ ...line, at: width - line.at })),
+    ticks: marks.ticks.map(flip),
+    rounds: marks.rounds.map(flip),
+    patches: marks.patches.map(flip),
+  };
+  return spot({ marks: turned, words: words.map(flip), taken: taken.map(flip) }, true).map(flip);
+}
+
+function spot({ marks, words, taken = [] }: Search, mirror: boolean): Found[] {
   const { width, height } = marks;
-  const text = phrases(words);
+  const text = phrases(words, mirror);
   const isGerman = german.test(text.map((one) => one.text).join(" "));
   const isSignature = (name: string) => signs.test(name) && !(isGerman && /^firma\b/i.test(name));
   const found: Found[] = [];

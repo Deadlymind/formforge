@@ -283,6 +283,11 @@ p {
   resize: vertical;
   padding-top: 2px;
 }
+.cell .growing {
+  field-sizing: content;
+  overflow: hidden;
+  resize: none;
+}
 .cell select {
   padding-inline-start: 6px;
 }

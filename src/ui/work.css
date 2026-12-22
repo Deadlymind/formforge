@@ -30,6 +30,9 @@
   font-size: 0.98rem;
   line-height: 1.35;
 }
+.work-strip > .btn {
+  margin-inline-start: auto;
+}
 .work-bar {
   grid-area: bar;
   display: flex;

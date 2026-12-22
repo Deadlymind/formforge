@@ -1,0 +1,915 @@
+/* The page lies in the middle of the green desk. On the left is what can be put
+   on it, and what has been. On the right lies the slip of the chosen field. */
+.work-build {
+  grid-template: "strip strip strip" auto "bar bar main" auto "tools desk side" minmax(0, 1fr) / 252px minmax(0, 1fr) 308px;
+}
+.work-tools {
+  grid-area: tools;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-end: 1.5px solid var(--ink);
+}
+
+/* Kinds of fields: cells of a printed table. The chosen one is filled with ink. */
+.kind-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  gap: 1px;
+  border-bottom: 1.5px solid var(--ink);
+  background: var(--line);
+}
+.kind-tools button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 10px;
+  background: var(--ground);
+  font-size: 0.93rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.kind-tools button svg {
+  flex: none;
+}
+.kind-tools button:hover:not(:disabled) {
+  background: var(--ground-deep);
+}
+.kind-tools button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.kind-tools button:focus-visible {
+  outline-offset: -4px;
+}
+.kind-tools button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ground);
+}
+.kind-tools .kind-find {
+  color: var(--pencil-text);
+}
+.kind-tools :disabled {
+  color: var(--soft);
+}
+
+/* All fields in the order of the Tab key. */
+.list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.list header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.list h2 {
+  font-size: 1.12rem;
+  line-height: 1.2;
+}
+.list header output {
+  flex: 1;
+  color: var(--soft);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.list-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.list h3 button {
+  width: 100%;
+  padding: 10px 14px 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.list h3 button[aria-current] {
+  color: var(--ink);
+}
+.list li {
+  position: relative;
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.list li:hover {
+  background: var(--ground-deep);
+}
+.list li[data-chosen] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.list-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 40px;
+  padding-block: 5px;
+  padding-inline: 8px 0;
+  font-size: 0.95rem;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.list-name:focus-visible {
+  outline-offset: -4px;
+}
+.list li[data-chosen] .list-name:focus-visible {
+  outline-color: var(--ground);
+}
+.list-name svg {
+  flex: none;
+}
+.list-number {
+  flex: none;
+  min-width: 24px;
+  text-align: end;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.list-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.list-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-text small {
+  color: var(--soft);
+  font-size: 0.82rem;
+  font-weight: 450;
+}
+.list li[data-chosen] small {
+  color: inherit;
+}
+.list-needed {
+  color: var(--stamp);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 0.6;
+  translate: 0 0.2em;
+}
+.list li[data-chosen] .list-needed {
+  color: inherit;
+}
+.list-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  color: var(--line);
+  cursor: grab;
+  touch-action: none;
+}
+.list li:is(:hover, [data-chosen]) .list-grip {
+  color: inherit;
+}
+.list-grip:active {
+  cursor: grabbing;
+}
+.list li[data-dragged] {
+  opacity: 0.55;
+}
+.list li[data-drop]::before,
+.list-rows > [data-end]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: -2.5px;
+  z-index: 1;
+  height: 4px;
+  background: var(--pencil);
+}
+.list-rows > div {
+  position: relative;
+}
+.list-rows > [data-end]::after {
+  top: auto;
+  bottom: -2px;
+}
+.list-empty {
+  padding: 14px;
+  color: var(--soft);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.list-labels > summary {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+/* The desk, and the line below it. */
+.desk-area {
+  grid-area: desk;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ground-deep);
+}
+.desk-area > .work-desk {
+  flex: 1 1 0;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+.work-desk:focus-visible {
+  outline-offset: -3px;
+}
+.desk-note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-top: 1.5px solid var(--ink);
+  background: var(--ground);
+}
+.desk-note p {
+  flex: 1 1 220px;
+  line-height: 1.35;
+  font-size: 0.98rem;
+}
+.desk-note strong {
+  margin-inline-end: 0.6em;
+}
+.desk-note-pencil {
+  background: linear-gradient(var(--pencil-wash) 0 100%) var(--ground);
+}
+.desk-note-pencil p {
+  font-weight: 600;
+}
+.desk-note progress {
+  appearance: none;
+  flex: 1 1 120px;
+  max-width: 260px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  background: var(--field);
+}
+.desk-note progress::-webkit-progress-bar {
+  background: var(--field);
+}
+.desk-note progress::-webkit-progress-value {
+  background: var(--pencil);
+}
+.desk-note progress::-moz-progress-bar {
+  background: var(--pencil);
+}
+
+/* The page itself is paper and stays white at night. */
+.sheet {
+  position: relative;
+  margin-inline: auto;
+  background: #fff;
+  color: #12171c;
+  outline: 1px solid #16402f;
+  direction: ltr;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sheet-wait {
+  display: grid;
+  place-items: center;
+  max-width: 820px;
+  aspect-ratio: 595 / 420;
+}
+.sheet-fields {
+  position: absolute;
+  inset: 0;
+}
+.field {
+  position: absolute;
+}
+.field-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  outline: 1px solid rgb(22 64 47 / 0.42);
+  background: rgb(176 214 184 / 0.5);
+  color: #12171c;
+  cursor: move;
+}
+.field[data-outline] > .field-body {
+  outline: 1.5px solid #4a5a52;
+}
+.field[data-kind="Radio"] > .field-body {
+  border-radius: 50%;
+}
+.field[data-kind="Paragraph"] > .field-body {
+  align-items: start;
+}
+.field[data-kind="Label"] > .field-body {
+  overflow: visible;
+  align-items: start;
+  outline: 0;
+  background: none;
+}
+.field > .field-body:hover {
+  background-color: rgb(176 214 184 / 0.8);
+}
+.field[data-kind="Label"] > .field-body:hover {
+  outline: 1px dashed #16402f;
+}
+.field[data-chosen] > .field-body {
+  outline: 2.5px solid #16402f;
+  background-color: rgb(255 255 255 / 0.72);
+  touch-action: none;
+}
+.field > .field-body:focus-visible {
+  outline: 3.5px solid #16402f;
+}
+.field-needed::before {
+  content: "*";
+  position: absolute;
+  top: -0.32em;
+  right: 2px;
+  color: #b3261e;
+  font: 900 max(15px, calc(var(--pt) * 13)) / 1 var(--sans);
+  pointer-events: none;
+}
+.field[data-kind="Checkbox"] > .field-needed::before,
+.field[data-kind="Radio"] > .field-needed::before {
+  right: auto;
+  left: calc(100% + 1px);
+}
+
+/* What stands in a field: its name, or the text it begins with. */
+.face-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 calc(var(--pt) * 4);
+  color: #24523d;
+  font-family: var(--sans);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.face-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face-name[data-kind="Paragraph"] {
+  padding-top: calc(var(--pt) * 3);
+}
+.face-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 calc(var(--pt) * 3);
+  overflow: hidden;
+  white-space: pre;
+}
+.face-text[data-kind="Paragraph"] {
+  padding-top: calc(var(--pt) * 2);
+  white-space: pre-wrap;
+}
+.face-text:has(.face-letter) {
+  display: flex;
+  padding: 0;
+}
+.face-letter {
+  flex: none;
+  text-align: center;
+}
+.face-comb {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to left, rgb(22 64 47 / 0.55) 1px, transparent 1px);
+}
+.face-arrow {
+  flex: none;
+  margin-left: auto;
+  color: #16402f;
+}
+.face-cross,
+.face-dot {
+  position: absolute;
+  inset: 0;
+}
+.face-cross {
+  background: linear-gradient(45deg, transparent 43.5%, #12171c 43.5% 56.5%, transparent 56.5%), linear-gradient(-45deg, transparent 43.5%, #12171c 43.5% 56.5%, transparent 56.5%);
+}
+.face-dot {
+  background: radial-gradient(circle, #12171c 0 42%, transparent 46%);
+}
+.face-label {
+  display: grid;
+  width: 100%;
+}
+.face-label > span {
+  white-space: pre;
+}
+
+/* Corners and sides to pull at. They are easier to hit than they look. */
+.field-handle {
+  position: absolute;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border: 2px solid #16402f;
+  background: #fff;
+  touch-action: none;
+}
+.field-handle::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.field-handle[data-at*="n"] {
+  top: 0;
+}
+.field-handle[data-at*="s"] {
+  top: 100%;
+}
+.field-handle[data-at*="w"] {
+  left: 0;
+}
+.field-handle[data-at*="e"] {
+  left: 100%;
+}
+.field-handle:is([data-at="n"], [data-at="s"]) {
+  left: 50%;
+  cursor: ns-resize;
+}
+.field-handle:is([data-at="e"], [data-at="w"]) {
+  top: 50%;
+  cursor: ew-resize;
+}
+.field-handle:is([data-at="nw"], [data-at="se"]) {
+  cursor: nwse-resize;
+}
+.field-handle:is([data-at="ne"], [data-at="sw"]) {
+  cursor: nesw-resize;
+}
+@media (pointer: coarse) {
+  .field-handle {
+    width: 14px;
+    height: 14px;
+    margin: -7px;
+  }
+  .field-handle::before {
+    inset: -13px;
+  }
+}
+
+/* Pencil: places that the finder saw and nobody has taken yet. */
+.sketch {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1.5px dashed #a86f00;
+  background: rgb(212 146 10 / 0.11);
+}
+.sketch[data-kind="Radio"] {
+  border-radius: 50%;
+}
+.sketch > span {
+  overflow: hidden;
+  padding-inline: calc(var(--pt) * 4);
+  color: #7d5300;
+  font: 700 clamp(9px, calc(var(--pt) * 9), 14px) / 1.1 var(--type);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sketch:hover {
+  border-style: solid;
+  background: rgb(212 146 10 / 0.26);
+}
+.sketch:focus-visible {
+  outline-color: #7d5300;
+  outline-offset: 1px;
+}
+.guide {
+  position: absolute;
+  z-index: 3;
+  background: #b3261e;
+  pointer-events: none;
+}
+.guide-x {
+  inset-block: 0;
+  width: 1px;
+}
+.guide-y {
+  inset-inline: 0;
+  height: 1px;
+}
+.frame {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px dashed #16402f;
+  background: rgb(22 64 47 / 0.08);
+  pointer-events: none;
+}
+.frame[data-drawing="true"] {
+  border: 2px solid #16402f;
+}
+.sheet[data-tool] {
+  cursor: crosshair;
+  touch-action: none;
+}
+.sheet[data-tool] :is(.field-body, .sketch) {
+  pointer-events: none;
+}
+
+/* The slip is a small form of its own: cells side by side, ruled in ink. */
+.work-build .work-side {
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ground-deep);
+}
+.slip {
+  border: 2px solid var(--ink);
+  background: var(--ground);
+}
+.slip .cell {
+  border: 0;
+}
+.slip .cell:focus-within {
+  position: relative;
+  z-index: 1;
+}
+.slip-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.slip-number {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  padding-inline: 10px;
+  border-inline-end: 1px solid var(--line);
+  font-size: 2rem;
+  font-weight: 900;
+  font-variation-settings: var(--printed);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.slip-title {
+  display: grid;
+  align-items: center;
+  min-height: 62px;
+  padding: 10px 14px;
+}
+.slip-title h2 {
+  font-size: 1.16rem;
+  line-height: 1.2;
+}
+.slip-name :is(input, textarea) {
+  min-height: 38px;
+  font-size: 1.16rem;
+  font-weight: 700;
+}
+.slip-wrong {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--stamp);
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.slip-row {
+  border-top: 1.5px solid var(--ink);
+}
+.slip-row > :is(p, .btn-small:only-of-type) {
+  margin: 12px;
+}
+.slip-row > p {
+  font-size: 0.96rem;
+  line-height: 1.45;
+}
+.slip-row > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 7px 10px 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.slip-row > legend + * {
+  clear: both;
+  border-top: 1px solid var(--line);
+}
+.slip-row > .cell + .cell {
+  border-top: 1px solid var(--line);
+}
+.slip-row > .tick {
+  padding-inline: 10px;
+}
+.slip-row > .cell + .tick {
+  border-top: 1px solid var(--line);
+}
+.slip-four,
+.slip-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--line);
+}
+.slip-pair > .cell + .cell {
+  border-top: 0;
+}
+.slip-row.slip-pair > .btn {
+  min-height: 46px;
+  margin: 0;
+  border: 0;
+  background: var(--ground);
+}
+.slip-row.slip-pair > .btn:hover {
+  background: var(--ground-deep);
+}
+.slip .slip-delete {
+  color: var(--stamp);
+}
+.slip-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 0 10px;
+  padding: 4px 10px;
+}
+.slip-row > .cell + .slip-ticks {
+  border-top: 1px solid var(--line);
+}
+.slip-ticks .tick {
+  font-size: 0.95rem;
+}
+.slip-aligns {
+  display: flex;
+  border-top: 1px solid var(--line);
+}
+.slip-aligns button {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 40px;
+  border-inline-start: 1px solid var(--line);
+}
+.slip-aligns button:first-child {
+  border: 0;
+}
+.slip-aligns button:hover {
+  background: var(--ground-deep);
+}
+.slip-aligns button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.slip-aligns button:focus-visible {
+  outline-offset: -4px;
+}
+.slip-aligns button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--ground);
+}
+.slip-arrange {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.slip-arrange .icon-btn {
+  width: auto;
+  height: 44px;
+}
+.slip-answers li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 10px;
+  background: var(--field);
+  border-bottom: 1px solid var(--line);
+}
+.slip-answers li[data-chosen] {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.slip-answer {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--type);
+}
+.slip-answers li:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.slip-row > .btn {
+  margin: 10px;
+}
+.work-tabs {
+  display: none;
+}
+.page-group select {
+  min-height: 38px;
+  padding-inline: 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  font-variant-numeric: tabular-nums;
+}
+.work-build .work-bar {
+  flex-wrap: wrap;
+}
+.work-build .work-bar > * {
+  min-height: 54px;
+}
+
+/* On smaller screens the page keeps its room: the kinds stand above it, and the
+   list moves below the slip. */
+@media (max-width: 1199px) {
+  .work-build {
+    display: grid;
+    grid-template: "strip strip" auto "bar main" auto "kinds kinds" auto "desk side" minmax(0, 1fr) "desk list" minmax(160px, 30%) / minmax(0, 1fr) 288px;
+    height: calc(100dvh - 58px);
+    min-height: 560px;
+  }
+  .work-tools {
+    display: contents;
+  }
+  .kind-tools {
+    grid-area: kinds;
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .kind-tools button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 0.86rem;
+    text-align: center;
+  }
+  .list {
+    grid-area: list;
+    border-inline-start: 1.5px solid var(--ink);
+    border-top: 1.5px solid var(--ink);
+  }
+  .work-build .work-side {
+    order: 0;
+    padding: 12px;
+    border-top: 0;
+    border-inline-start: 1.5px solid var(--ink);
+  }
+  .work-build .work-main {
+    position: static;
+    display: grid;
+    padding: 0;
+    border-top: 0;
+    border-bottom: 1.5px solid var(--ink);
+  }
+}
+
+/* A phone shows the page and one row of keys. What is chosen there opens below the page. */
+@media (max-width: 699px) {
+  .work-build {
+    display: flex;
+    min-height: 480px;
+  }
+  .work-build .work-strip p {
+    display: none;
+  }
+  .work-build .work-strip {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding: 8px 14px;
+  }
+  .work-build .work-strip :is(h1, h2) {
+    font-size: 1.12rem;
+  }
+  .work-build .work-strip .btn {
+    flex: none;
+    max-width: 48%;
+  }
+  .work-build .work-bar > * {
+    min-height: 46px;
+  }
+  .work-build .file-cell {
+    flex: 1 1 0;
+    min-width: 45%;
+    border-bottom: 1px solid var(--line);
+  }
+  .work-build .work-group:not(.work-switch) {
+    border-bottom: 1px solid var(--line);
+  }
+  .work-build .work-switch {
+    order: 1;
+    flex: 1 1 40%;
+  }
+  .work-build .work-switch > button {
+    min-height: 46px;
+  }
+  .work-build .page-group {
+    order: 2;
+    border: 0;
+  }
+  .work-build .zoom-group {
+    display: none;
+  }
+  .desk-area {
+    flex: 1 1 0;
+  }
+  .desk-area > .work-desk {
+    padding: 10px;
+    overscroll-behavior: auto;
+    scrollbar-gutter: auto;
+  }
+  .desk-note {
+    padding: 8px 12px;
+  }
+  .desk-note p {
+    flex-basis: 100%;
+  }
+  .kind-tools,
+  .list,
+  .work-build .work-side {
+    display: none;
+    flex: none;
+    max-height: 44dvh;
+    overflow-y: auto;
+    border: 0;
+    border-top: 2px solid var(--ink);
+  }
+  .work-build[data-panel="add"] .kind-tools {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .work-build[data-panel="add"] .kind-tools button {
+    min-height: 66px;
+  }
+  .work-build[data-panel="fields"] .list {
+    display: flex;
+    height: 44dvh;
+  }
+  .work-build[data-panel="edit"] .work-side {
+    display: grid;
+  }
+  .list-name {
+    min-height: 46px;
+  }
+  .list-grip {
+    width: 48px;
+  }
+  .work-build .work-main {
+    order: 3;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0;
+    align-items: stretch;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 2px solid var(--ink);
+    border-bottom: 0;
+  }
+  .work-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(58px, auto));
+  }
+  .work-tabs button {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 2px;
+    min-height: 58px;
+    padding: 6px 8px;
+    border-inline-end: 1px solid var(--line);
+    font-size: 0.82rem;
+    font-weight: 650;
+    line-height: 1.1;
+  }
+  .work-tabs button[aria-expanded="true"] {
+    background: var(--field);
+    box-shadow: inset 0 4px 0 var(--ink);
+  }
+  .work-tabs button:focus-visible {
+    outline-offset: -4px;
+  }
+  .work-build .work-main > .btn {
+    grid-column: auto;
+    min-height: 58px;
+    padding: 6px 10px;
+    font-size: 0.94rem;
+  }
+}

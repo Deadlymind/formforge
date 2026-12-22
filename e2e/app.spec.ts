@@ -1,0 +1,651 @@
+// The journeys of FormForge from beginning to end, checked in the files that
+// come out of them: make a form, find its boxes, set it up, fill it in, sign
+// it and collect the answers.
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts } from "pdf-lib";
+import { png, type Sample } from "./samples";
+import { overflow, settle, shoot, sizes, watch } from "./site";
+
+type Saved = { name: string; bytes: Uint8Array };
+/** The file that is saved while something is done. */
+async function saved(page: Page, act: () => Promise<unknown>): Promise<Saved> {
+  const [download] = await Promise.all([page.waitForEvent("download"), act()]);
+  return { name: download.suggestedFilename(), bytes: new Uint8Array(readFileSync(await download.path())) };
+}
+const textOf = (value: unknown) => (value instanceof PDFHexString || value instanceof PDFString ? value.decodeText() : "");
+const fieldsOf = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getForm().getFields().map((field) => field.getName());
+/** What stands on the first page in the order of the Tab key. */
+async function visited(bytes: Uint8Array): Promise<string[]> {
+  const page = (await PDFDocument.load(bytes)).getPage(0);
+  expect(page.node.get(PDFName.of("Tabs"))).toBe(PDFName.of("W"));
+  const annotations = page.node.lookup(PDFName.of("Annots"), PDFArray);
+  return Array.from({ length: annotations.size() }, (_, at) => {
+    const dict = annotations.lookup(at, PDFDict);
+    const parent = dict.lookup(PDFName.of("Parent"));
+    return textOf(dict.lookup(PDFName.of("T"))) || (parent instanceof PDFDict ? textOf(parent.lookup(PDFName.of("T"))) : "");
+  });
+}
+/** Every text that a PDF draws in plain letters. */
+async function printed(bytes: Uint8Array): Promise<string> {
+  const texts: string[] = [];
+  for (const [, object] of (await PDFDocument.load(bytes)).context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFRawStream) || object.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")) continue;
+    const content = Buffer.from(decodePDFRawStream(object).decode()).toString("latin1");
+    for (const [, hex] of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) texts.push(Buffer.from(hex, "hex").toString("latin1"));
+  }
+  return texts.join("\n");
+}
+
+const asPdf = (name: string, bytes: Uint8Array): Sample => ({ name, mimeType: "application/pdf", buffer: Buffer.from(bytes) });
+type Rower = { name?: string; boat?: string; swims?: boolean };
+/** A form from another program, blank or filled in. */
+async function rowing(file: string, { name, boat, swims }: Rower = {}): Promise<Sample> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([420, 300]);
+  page.drawText("Rowing club, first outing", { x: 40, y: 250, size: 18, font: await doc.embedFont(StandardFonts.Helvetica) });
+  const form = doc.getForm();
+  const who = form.createTextField("Rower");
+  who.addToPage(page, { x: 40, y: 190, width: 220, height: 24 });
+  if (name) who.setText(name);
+  const what = form.createDropdown("Size of boat");
+  what.addOptions(["Two", "Four", "Eight"]);
+  what.addToPage(page, { x: 40, y: 140, width: 220, height: 24 });
+  if (boat) what.select(boat);
+  const swim = form.createCheckBox("Can swim");
+  swim.addToPage(page, { x: 40, y: 100, width: 16, height: 16 });
+  if (swims) swim.check();
+  return asPdf(file, await doc.save());
+}
+/** A photo of a page with two boxes and a line to write on. */
+const photo = () =>
+  png(
+    1200,
+    900,
+    (x, y) => {
+      const on = (at: number, line: number) => at >= line && at < line + 3;
+      const box = (left: number, top: number, right: number, bottom: number) => x >= left && x < right + 3 && y >= top && y < bottom + 3 && (on(x, left) || on(x, right) || on(y, top) || on(y, bottom));
+      const ink = box(120, 150, 760, 220) || box(120, 300, 760, 370) || (on(y, 560) && x >= 120 && x < 700);
+      const tone = ink ? 40 : 236 - Math.round(x / 60);
+      return [tone, tone, tone, 255];
+    },
+    "page.png",
+  );
+
+const pick = (page: Page, ...files: Sample[]) => page.locator('main input[type="file"]').setInputFiles(files);
+const toasts = (page: Page) => page.getByRole("region", { name: "Messages" });
+const countOf = (page: Page) => page.getByTestId("field-count");
+const inEditor = async (page: Page, count: number) => expect(countOf(page)).toHaveText(String(count), { timeout: 25_000 });
+/** Presses Tab until something has the focus, the way people without a mouse get there. */
+async function tabTo(page: Page, target: Locator, most = 70): Promise<void> {
+  for (let step = 0; step <= most; step += 1) {
+    if (await target.evaluate((one) => one === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("The Tab key does not lead there.");
+}
+const serious = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  return violations.filter((found) => found.impact === "serious" || found.impact === "critical").map((found) => `${found.id}: ${found.nodes.slice(0, 3).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`).join(" | ")}`);
+};
+/** Pulls the mouse from one point of an element to another. */
+async function drag(page: Page, target: Locator, from: [number, number], to: [number, number]): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("There is nothing to pull at.");
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + (from[0] + to[0]) / 2, box.y + (from[1] + to[1]) / 2, { steps: 4 });
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 });
+  await page.mouse.up();
+}
+
+test.describe("the form on the home page", () => {
+  test("is filled in, signed and downloaded with the keyboard alone", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    const fields = page.getByTestId("made-fields");
+    await expect(fields).toHaveText("6", { timeout: 20_000 });
+
+    await tabTo(page, page.getByLabel("What is the form called?"));
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Lighthouse sleepover");
+    await tabTo(page, page.getByRole("checkbox", { name: "Phone" }));
+    await page.keyboard.press("Space");
+    await expect(fields).toHaveText("7");
+    await expect(page.locator(".order-paper svg")).toContainText("Lighthouse sleepover");
+    await tabTo(page, page.getByRole("button", { name: "Type it instead" }));
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Ada Finch");
+    await expect(page.locator(".order-paper .paper-ink")).toHaveText("Ada Finch");
+
+    await tabTo(page, page.getByRole("button", { name: "Download the form you just made" }));
+    const { name, bytes } = await saved(page, () => page.keyboard.press("Enter"));
+    expect(name).toBe("Lighthouse sleepover.pdf");
+    expect((await fieldsOf(bytes)).sort()).toEqual(["Date", "Email address", "Full name", "I have read the rules and will keep to them", "Phone", "Signature", "What are you bringing?"]);
+    expect((await PDFDocument.load(bytes)).getTitle()).toBe("Lighthouse sleepover");
+    expect(await printed(bytes)).toContain("Lighthouse sleepover");
+    await expect(page.locator(".stamp")).toContainText("Issued");
+    await shoot(page, "app-home-issued");
+
+    // It is still there after a reload, and the draft can be cleared.
+    await page.waitForTimeout(900);
+    await page.reload();
+    await expect(page.getByLabel("What is the form called?")).toHaveValue("Lighthouse sleepover");
+    expect(problems).toEqual([]);
+  });
+
+  test("is signed with the mouse and goes on in the editor", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    const pad = page.locator(".order-sign .sign-ink");
+    await pad.scrollIntoViewIfNeeded();
+    await drag(page, pad, [30, 40], [140, 20]);
+    await drag(page, pad, [120, 20], [220, 50]);
+    await expect(page.locator(".order-paper path.paper-ink")).toHaveCount(1);
+    await page.getByRole("radio", { name: "On paper" }).check();
+    await page.getByLabel("Where to?").fill("the harbour office");
+    await expect(page.locator(".order-paper svg")).toContainText("the harbour office");
+    await shoot(page, "app-home-signed");
+    await page.getByRole("button", { name: "Open it in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await inEditor(page, 6);
+    await expect(page.getByRole("button", { name: "Edit Full name" })).toBeVisible();
+    await shoot(page, "app-editor-from-home");
+  });
+
+  test("finds the boxes of a scan under the lamp", async ({ page }) => {
+    await page.goto("/");
+    const lamp = page.getByRole("slider", { name: "Move the lamp across the page" });
+    await lamp.scrollIntoViewIfNeeded();
+    const count = page.locator(".lamp-count");
+    await expect(count).toHaveText(/ of 12 fields found$/, { timeout: 25_000 });
+    await lamp.focus();
+    await page.keyboard.press("Home");
+    await expect(count).toHaveText("0 of 12 fields found");
+    await page.keyboard.press("End");
+    await expect(count).toHaveText("12 of 12 fields found");
+    await expect(page.locator(".lamp-names li")).toHaveText(["Claim number", "Your name", "Email address", "Where did you last see it?", "On what day?", "black", "another colour", "already broken", "Was it raining?", "How did you two part?", "Signature of the owner", "Date"]);
+    await shoot(page, "app-lamp-all");
+    await page.getByRole("button", { name: "Open this page in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await inEditor(page, 12);
+    await shoot(page, "app-editor-from-lamp");
+  });
+
+  test("comes back six times and turns into a table", async ({ page }) => {
+    await page.goto("/");
+    const returns = page.locator(".returns");
+    const read = returns.locator('tbody tr[data-in="true"]');
+    await expect(read).toHaveCount(2);
+    await expect(read.first()).toContainText("Ida Quill");
+    await returns.getByRole("button", { name: "Collect the other four" }).click();
+    await expect(read).toHaveCount(6);
+    await expect(returns.getByRole("status")).toHaveText(/answers are missing$/);
+    await returns.scrollIntoViewIfNeeded();
+    await shoot(page, "app-returns-all");
+    const { name, bytes } = await saved(page, () => returns.getByRole("button", { name: "Download the table" }).click());
+    expect(name).toBe("answers.csv");
+    const lines = Buffer.from(bytes).toString("utf8").trim().split("\r\n");
+    expect(lines).toHaveLength(7);
+    expect(lines[1]).toContain("ida-quill.pdf,Ida Quill,ida@example.com");
+    expect(lines[2]).toContain("otto-brandt.pdf,Otto Brandt,missing");
+    await returns.getByRole("button", { name: "Open the pile in Collect" }).click();
+    await page.waitForURL("**/collect/");
+    await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+  });
+});
+
+test.describe("the editor", () => {
+  test("turns the example into a form, step by step and back", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await expect(page.getByText("The finder sees 8 more places to fill in.")).toBeVisible();
+    await shoot(page, "app-editor-example");
+    // One of the pencil marks alone.
+    await page.getByRole("button", { name: "Make a field here: How did you two part?" }).click();
+    await inEditor(page, 6);
+    await page.getByRole("button", { name: "Take them all" }).click();
+    await inEditor(page, 12);
+    await page.keyboard.press("ControlOrMeta+z");
+    await inEditor(page, 6);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await inEditor(page, 12);
+
+    // A click on the page opens the slip, and typing there changes the page.
+    const slip = page.getByTestId("slip");
+    await page.getByRole("button", { name: "Edit Your name" }).click();
+    await slip.getByLabel("Field name").fill("Owner of the umbrella");
+    await slip.getByRole("checkbox", { name: "Required" }).check();
+    await slip.getByLabel("Field name").press("Enter");
+    const field = page.getByRole("button", { name: "Edit Owner of the umbrella" });
+    await expect(field).toBeFocused();
+    const left = slip.getByLabel("From the left");
+    const before = Number(await left.inputValue());
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect(left).toHaveValue(String(Math.round((before + 11) * 10) / 10));
+    await page.waitForTimeout(1000);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(left).toHaveValue(String(before));
+    await shoot(page, "app-editor-chosen");
+
+    const { name, bytes } = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
+    expect(name).toBe("Claim for a lost umbrella-fillable.pdf");
+    const names = await visited(bytes);
+    expect(names.slice(0, 4)).toEqual(["Claim number", "Owner of the umbrella", "Email address", "Where did you last see it?"]);
+    const form = (await PDFDocument.load(bytes)).getForm();
+    expect(form.getTextField("Owner of the umbrella").isRequired()).toBe(true);
+    expect(form.getTextField("Claim number").getMaxLength()).toBe(6);
+    expect(form.getRadioGroup("Was it raining?").getOptions()).toEqual(["Yes", "No"]);
+    await expect(toasts(page)).toContainText("Saved Claim for a lost umbrella-fillable.pdf");
+
+    // The work is there again after a reload.
+    await expect(page.getByText(/^Kept in this browser at/)).toBeVisible();
+    await page.reload();
+    await inEditor(page, 12);
+    await expect(page.getByRole("button", { name: "Edit Owner of the umbrella" })).toBeVisible();
+
+    // What was saved opens again with its fields ready to change.
+    await pick(page, asPdf("again.pdf", bytes));
+    await expect(page.getByRole("button", { name: /^again\.pdf/ })).toBeVisible({ timeout: 25_000 });
+    await inEditor(page, 12);
+    await page.getByRole("button", { name: "Edit Owner of the umbrella" }).click();
+    await expect(slip.getByRole("checkbox", { name: "Required" })).toBeChecked();
+    // And the form before it is one click away.
+    await toasts(page).getByRole("button", { name: "Go back to Claim for a lost umbrella.pdf" }).click();
+    await expect(page.getByRole("button", { name: /^Claim for a lost umbrella\.pdf/ })).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("draws fields, groups answers and sets the order of the Tab key", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await page.getByRole("button", { name: /What to do with this file/ }).click();
+    await page.getByRole("button", { name: "Start with an empty page" }).click();
+    await inEditor(page, 0);
+    await shoot(page, "app-editor-blank");
+
+    // Without a field there is nothing to download, and the editor says so.
+    await page.getByRole("button", { name: "Download fillable PDF" }).click();
+    await expect(toasts(page)).toContainText("There is no field on this form yet.");
+
+    const sheet = page.getByTestId("sheet");
+    const slip = page.getByTestId("slip");
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    await expect(page.getByText("Draw a box on the page, or press where it should go.")).toBeVisible();
+    await drag(page, sheet, [80, 90], [380, 124]);
+    await expect(slip.getByLabel("Field name")).toBeFocused();
+    await page.keyboard.type("Name of your ship");
+    await page.getByRole("button", { name: "Pick one", exact: true }).click();
+    await sheet.click({ position: { x: 100, y: 200 } });
+    await slip.getByLabel("The question").fill("Are you seasick?");
+    await slip.getByLabel("Answer 1").fill("Always");
+    await slip.getByRole("button", { name: "Add an answer" }).click();
+    await slip.getByLabel("Answer 2").fill("Only on land");
+    await inEditor(page, 2);
+    await shoot(page, "app-editor-question");
+    await page.getByRole("button", { name: "Signature", exact: true }).click();
+    await drag(page, sheet, [80, 320], [360, 380]);
+    await page.keyboard.type("The captain");
+    await inEditor(page, 3);
+    // Two buttons of one question may not stand for the same answer.
+    await page.getByRole("button", { name: "Edit Are you seasick?: Only on land" }).click();
+    await slip.getByLabel("Answer 2").fill("Always");
+    await page.getByRole("button", { name: "Download fillable PDF" }).click();
+    await expect(slip.getByRole("alert")).toHaveText("Two buttons of “Are you seasick?” stand for the same answer.");
+    await shoot(page, "app-editor-problem");
+    await slip.getByLabel("Answer 2").fill("Only on land");
+    await expect(slip.getByRole("alert")).toHaveCount(0);
+
+    // The list is the order of the Tab key. The signature goes to its top, by keys and by hand.
+    const list = page.getByRole("region", { name: "Fields in the order of the Tab key" });
+    await list.getByRole("button", { name: /The captain/ }).click();
+    for (let step = 0; step < 3; step += 1) await page.keyboard.press("Alt+ArrowUp");
+    expect(await visited((await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes)).toEqual(["The captain", "Name of your ship", "Are you seasick?", "Are you seasick?"]);
+    const grip = list.locator("li").first().locator(".list-grip");
+    const end = await list.locator("li").last().boundingBox();
+    const start = await grip.boundingBox();
+    if (!end || !start) throw new Error("The list is not on screen.");
+    await drag(page, grip, [8, 8], [8, end.y + end.height - start.y + 4]);
+    expect(await visited((await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes)).toEqual(["Name of your ship", "Are you seasick?", "Are you seasick?", "The captain"]);
+  });
+
+  test("moves, pulls, copies and deletes with the mouse and the keyboard", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    const slip = page.getByTestId("slip");
+    const field = page.getByRole("button", { name: "Edit Email address" });
+    await field.click();
+    const [x, w] = [slip.getByLabel("From the left"), slip.getByLabel("Width")];
+    const before = { x: Number(await x.inputValue()), w: Number(await w.inputValue()) };
+    // Alt keeps it from jumping into line with its neighbours.
+    await page.keyboard.down("Alt");
+    await drag(page, field, [30, 8], [-20, 12]);
+    await page.keyboard.up("Alt");
+    await expect.poll(async () => Number(await x.inputValue())).toBeLessThan(before.x - 10);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(x).toHaveValue(String(before.x));
+    await drag(page, page.locator('.field-handle[data-at="se"]'), [4, 4], [-60, 4]);
+    await expect.poll(async () => Number(await w.inputValue())).toBeLessThan(before.w - 20);
+    // Escape in the middle of it puts the field back.
+    const box = await field.boundingBox();
+    if (!box) throw new Error("The field is gone.");
+    const kept = await x.inputValue();
+    await page.mouse.move(box.x + 20, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 90, box.y + 70, { steps: 5 });
+    await expect(x).not.toHaveValue(kept);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(x).toHaveValue(kept);
+
+    await page.keyboard.press("ControlOrMeta+d");
+    await inEditor(page, 6);
+    await expect(slip.getByLabel("Field name")).toHaveValue("Email address 2");
+    await page.keyboard.press("Delete");
+    await inEditor(page, 5);
+    await page.locator(".work-desk").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect(page.getByRole("heading", { name: "5 fields chosen" })).toBeVisible();
+    await shoot(page, "app-editor-several");
+    await page.getByRole("button", { name: "Line up on the left" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: "5 fields on this form" })).toBeVisible();
+  });
+
+  test("opens scans and forms from other programs, and refuses what it cannot read", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await pick(page, photo());
+    await expect(page.getByText("The finder sees 3 more places to fill in.")).toBeVisible({ timeout: 25_000 });
+    await shoot(page, "app-editor-photo");
+    await page.getByRole("button", { name: "Take them all" }).click();
+    await inEditor(page, 3);
+
+    // Broken and empty files change nothing.
+    await pick(page, { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("These are notes, not a PDF.") });
+    await expect(toasts(page)).toContainText("Could not open this PDF. Choose an intact, unencrypted document.");
+    await shoot(page, "app-editor-refused");
+    await pick(page, { name: "nothing.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(0) });
+    await pick(page, { name: "nothing.png", mimeType: "image/png", buffer: Buffer.from("no picture") });
+    await inEditor(page, 3);
+
+    await pick(page, await rowing("rowing.pdf"));
+    await expect(page.getByRole("heading", { name: "This PDF has 3 fields already" })).toBeVisible({ timeout: 25_000 });
+    await shoot(page, "app-editor-foreign");
+    await page.getByRole("button", { name: "Edit them too" }).click();
+    await inEditor(page, 3);
+    await page.getByRole("button", { name: "Edit Rower" }).click();
+    await page.getByTestId("slip").getByLabel("Field name").fill("Name of the rower");
+    const { bytes } = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
+    expect((await fieldsOf(bytes)).sort()).toEqual(["Can swim", "Name of the rower", "Size of boat"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByRole("heading", { name: "This PDF has 3 fields already" })).toBeVisible();
+  });
+
+  test("tries the form out, signs it and prints the answers onto the page", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await page.getByRole("button", { name: "Take them all" }).click();
+    await inEditor(page, 12);
+    await page.getByRole("button", { name: "Fill in", exact: true }).click();
+    await page.getByRole("textbox", { name: "Your name" }).fill("Ida Quill");
+    await page.getByRole("textbox", { name: "Claim number" }).fill("0042179");
+    // The boxes hold six digits and no more.
+    await expect(page.getByRole("textbox", { name: "Claim number" })).toHaveValue("004217");
+    await page.getByRole("radio", { name: "Was it raining?: Yes" }).check();
+    await page.getByRole("button", { name: "Sign: Signature of the owner" }).click();
+    const dialog = page.getByRole("dialog", { name: "Signature of the owner" });
+    await drag(page, dialog.locator(".sign-ink"), [60, 60], [260, 40]);
+    await shoot(page, "app-sign");
+    await dialog.getByRole("button", { name: "Put it on the form" }).click();
+    await expect(page.getByRole("button", { name: "Signature of the owner: signed" })).toBeFocused();
+    await shoot(page, "app-editor-try");
+    await page.getByRole("checkbox", { name: "Print the answers onto the page, so that nobody can change them" }).check();
+    const { name, bytes } = await saved(page, () => page.getByRole("button", { name: "Save the filled form" }).click());
+    expect(name).toBe("Claim for a lost umbrella-filled.pdf");
+    expect(await fieldsOf(bytes)).toEqual([]);
+    expect(await printed(bytes)).toContain("Ida Quill");
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await inEditor(page, 12);
+  });
+
+  test("lists what it keeps on the privacy page, and clears it", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await page.getByRole("button", { name: "Take them all" }).click();
+    await expect(page.getByText(/^Kept in this browser at/)).toBeVisible();
+    await page.goto("/privacy/");
+    await expect(page.locator(".kept")).toContainText("The PDF in the editor");
+    await shoot(page, "app-privacy-kept");
+    await page.getByRole("button", { name: "Clear saved work" }).click();
+    await expect(page.getByText("Nothing is saved at the moment.")).toBeVisible();
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+  });
+});
+
+test("fills in a form with the keyboard alone, and keeps it over a reload", async ({ page }) => {
+  await page.goto("/fill/");
+  const name = page.getByRole("textbox", { name: "Full name" });
+  await expect(name).toBeVisible({ timeout: 25_000 });
+  await tabTo(page, name);
+  await page.keyboard.type("Ada Finch");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(toasts(page)).toContainText("3 required boxes are still empty");
+  await shoot(page, "app-fill-gaps");
+  // The first of them has the focus already.
+  await expect(page.getByRole("textbox", { name: "Email address" })).toBeFocused();
+  await page.keyboard.type("ada@example.com");
+  await tabTo(page, page.getByRole("radio", { name: "What are you bringing?: Pumpkin" }));
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "What are you bringing?: marrow" })).toBeChecked();
+  await tabTo(page, page.getByRole("checkbox", { name: /I have read the rules/ }));
+  await page.keyboard.press("Space");
+  await tabTo(page, page.getByRole("button", { name: "Sign: Signature" }));
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Signature" });
+  await tabTo(page, dialog.getByRole("button", { name: "Type it instead" }), 8);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Ada Finch");
+  await tabTo(page, dialog.getByRole("button", { name: "Put it on the form" }), 8);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await shoot(page, "app-fill-done");
+
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Full name" })).toHaveValue("Ada Finch", { timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Signature: signed" })).toBeVisible();
+  const { name: file, bytes } = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
+  expect(file).toBe("Giant vegetable show, entry form-filled.pdf");
+  const form = (await PDFDocument.load(bytes)).getForm();
+  expect(form.getTextField("Full name").getText()).toBe("Ada Finch");
+  expect(form.getRadioGroup("What are you bringing?").getSelected()).toBe("marrow");
+  expect(form.getCheckBox("I have read the rules and will keep to them").isChecked()).toBe(true);
+  expect(form.getTextField("Signature").isReadOnly()).toBe(true);
+});
+
+test.describe("collecting", () => {
+  test("turns filled forms into a table and marks what is missing", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/collect/");
+    const rows = page.locator(".answers tbody tr");
+    // Six made-up people to begin with.
+    await expect(rows).toHaveCount(6, { timeout: 25_000 });
+    const anna = await rowing("anna.pdf", { name: "Anna, the elder", boat: "Four", swims: true });
+    const bare = await PDFDocument.create();
+    bare.addPage([200, 200]);
+    await pick(page, anna, await rowing("ben.pdf", { boat: "Eight" }), await rowing("cleo.pdf", { name: "Cleo", swims: true }), { ...anna, name: "anna again.pdf" }, asPdf("letter.pdf", await bare.save()), { name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 and then nothing") });
+    await expect(rows).toHaveCount(3, { timeout: 25_000 });
+    await expect(page.getByRole("heading", { name: "3 files were left out" })).toBeVisible();
+    await expect(page.locator(".collect-troubles")).toContainText("The same file is in the table already.");
+    await expect(page.locator('.answers td[data-state="missing"]')).toHaveCount(2);
+    await shoot(page, "app-collect-table");
+
+    const { name, bytes } = await saved(page, () => page.getByRole("button", { name: "Download the table" }).click());
+    expect(name).toBe("answers.csv");
+    expect(Buffer.from(bytes).toString("utf8")).toBe('\uFEFFFile,Rower,Size of boat,Can swim\r\nanna.pdf,"Anna, the elder",Four,Yes\r\nben.pdf,missing,Eight,No\r\ncleo.pdf,Cleo,missing,Yes\r\n');
+    await page.getByRole("checkbox", { name: "Only forms with gaps" }).check();
+    await expect(rows).toHaveCount(2);
+    await page.getByRole("checkbox", { name: "Only forms with gaps" }).uncheck();
+    await page.getByRole("button", { name: "Copy the table" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("ben.pdf\tmissing\tEight\tNo");
+
+    await page.getByRole("button", { name: "Remove ben.pdf" }).click();
+    await expect(rows).toHaveCount(2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(rows).toHaveCount(3);
+    await page.waitForTimeout(900);
+    await page.reload();
+    await expect(rows).toHaveCount(3);
+    expect(problems).toEqual([]);
+  });
+
+  test("reads a tall pile without losing one", async ({ page }) => {
+    await page.goto("/collect/");
+    await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+    const many = await Promise.all(Array.from({ length: 80 }, (_, at) => rowing(`form ${at + 1}.pdf`, { name: `Rower ${at + 1}`, boat: at % 3 ? "Two" : undefined, swims: at % 2 === 0 })));
+    await pick(page, ...many);
+    await expect(page.locator(".answers tbody tr")).toHaveCount(80, { timeout: 40_000 });
+    await expect(page.locator('.answers td[data-state="missing"]')).toHaveCount(27);
+    await shoot(page, "app-collect-pile", true);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: sizes.phone, hasTouch: true, isMobile: true });
+
+  test("makes a form with a thumb", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    await page.getByLabel("What is the form called?").fill("A form with a name that is much too long for one line on a small phone");
+    await page.getByRole("checkbox", { name: "Phone" }).tap();
+    await shoot(page, "app-phone-home");
+    const { bytes } = await saved(page, () => page.getByRole("button", { name: "Download the form", exact: true }).tap());
+    expect(await fieldsOf(bytes)).toContain("Phone");
+    expect(await overflow(page)).toEqual([]);
+  });
+
+  test("sets a form up in the editor", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await shoot(page, "app-phone-editor");
+    await page.getByRole("button", { name: "Take them all" }).tap();
+    await inEditor(page, 12);
+    for (const [tab, name] of [["Add", "add"], ["Fields", "fields"], ["Set up", "setup"]] as const) {
+      await page.getByRole("button", { name: tab, exact: true }).tap();
+      await expect(page.getByRole("button", { name: tab, exact: true })).toHaveAttribute("aria-expanded", "true");
+      expect(await overflow(page)).toEqual([]);
+      await shoot(page, `app-phone-editor-${name}`);
+    }
+    // From the list to the slip, and from there to the finished file.
+    await page.getByRole("button", { name: "Fields", exact: true }).tap();
+    await page.getByRole("region", { name: "Fields in the order of the Tab key" }).getByRole("button", { name: /Your name/ }).tap();
+    await page.getByRole("button", { name: "Set up", exact: true }).tap();
+    await page.getByTestId("slip").getByLabel("Field name").fill("Owner");
+    await shoot(page, "app-phone-editor-slip");
+    await page.getByRole("button", { name: "Set up", exact: true }).tap();
+    // A new field: choose its kind, then tap the page.
+    await page.getByRole("button", { name: "Add", exact: true }).tap();
+    await page.getByRole("button", { name: "Checkbox", exact: true }).tap();
+    const sheet = page.getByTestId("sheet");
+    const box = await sheet.boundingBox();
+    if (!box) throw new Error("There is no page.");
+    await page.touchscreen.tap(box.x + box.width * 0.93, box.y + box.height * 0.06);
+    await inEditor(page, 13);
+    const { bytes } = await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).tap());
+    const names = await fieldsOf(bytes);
+    expect(names).toContain("Owner");
+    expect(names).toHaveLength(13);
+    await page.waitForTimeout(900);
+    await page.reload();
+    await inEditor(page, 13);
+    expect(problems).toEqual([]);
+  });
+
+  test("fills in a form question by question", async ({ page }) => {
+    await page.goto("/fill/");
+    await expect(page.getByRole("button", { name: "As a list" })).toHaveAttribute("aria-pressed", "true", { timeout: 25_000 });
+    await page.getByRole("textbox", { name: "Full name" }).fill("Ada Finch");
+    await page.getByRole("button", { name: "Sign: Signature" }).tap();
+    await shoot(page, "app-phone-sign");
+    const dialog = page.getByRole("dialog", { name: "Signature" });
+    await dialog.getByRole("button", { name: "Type it instead" }).tap();
+    await dialog.getByRole("textbox", { name: "Your signature" }).fill("Ada Finch");
+    await dialog.getByRole("button", { name: "Put it on the form" }).tap();
+    await shoot(page, "app-phone-fill", true);
+    expect(await overflow(page)).toEqual([]);
+    await page.getByRole("button", { name: "Save the filled form" }).tap();
+    const { bytes } = await saved(page, () => toasts(page).getByRole("button", { name: "Save it anyway" }).tap());
+    expect((await PDFDocument.load(bytes)).getForm().getTextField("Full name").getText()).toBe("Ada Finch");
+    await page.goto("/collect/");
+    await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+    expect(await overflow(page)).toEqual([]);
+    await shoot(page, "app-phone-collect");
+  });
+});
+
+test("finds the same boxes on a page that is read from the right", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/editor/?lang=ar");
+  await inEditor(page, 5);
+  await expect(page.locator(".sketch")).toHaveCount(8);
+  await shoot(page, "app-editor-arabic");
+  await page.goto("/?lang=ar");
+  await settle(page, 800);
+  await shoot(page, "app-home-arabic");
+  await page.goto("/editor/?lang=de");
+  await inEditor(page, 5);
+  await shoot(page, "app-editor-german");
+  expect(problems).toEqual([]);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`stays readable while it is used, in ${theme}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    await page.getByRole("button", { name: "Take them all" }).click();
+    await page.getByRole("button", { name: "Edit Was it raining?: Yes" }).click();
+    expect(await serious(page), "with a question chosen").toEqual([]);
+    await shoot(page, `app-editor-radio-${theme}`);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    expect(await serious(page), "with a tool in hand").toEqual([]);
+    await page.getByRole("button", { name: "Fill in", exact: true }).click();
+    await page.getByRole("textbox", { name: "Your name" }).fill("Ida Quill");
+    await page.getByRole("button", { name: "Sign: Signature of the owner" }).click();
+    expect(await serious(page), "while signing").toEqual([]);
+    await shoot(page, `app-sign-${theme}`);
+    await page.goto("/collect/");
+    await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+    await pick(page, await rowing("ben.pdf", { boat: "Eight" }), { name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("nothing") });
+    await expect(page.locator(".answers tbody tr")).toHaveCount(1);
+    expect(await serious(page), "with a table and a file that was left out").toEqual([]);
+    await shoot(page, `app-collect-${theme}`);
+  });
+}
+
+test("fits every window from a wide screen to a small phone", async ({ page }) => {
+  test.setTimeout(120_000);
+  const wide: string[] = [];
+  for (const width of [1200, 1024, 768, 640, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [route, name] of [["/", "home"], ["/editor/", "editor"], ["/fill/", "fill"], ["/collect/", "collect"]] as const) {
+      await page.goto(route);
+      if (name === "editor") await inEditor(page, 5);
+      if (name === "fill") await expect(page.locator(".fill-sheet canvas, .fill-list").first()).toBeVisible({ timeout: 25_000 });
+      if (name === "collect") await expect(page.locator(".answers tbody tr")).toHaveCount(6, { timeout: 25_000 });
+      await settle(page, 500);
+      for (const found of await overflow(page)) wide.push(`${width} ${route}: ${found}`);
+      await shoot(page, `app-${width}-${name}`);
+    }
+  }
+  expect(wide).toEqual([]);
+});

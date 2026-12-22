@@ -40,7 +40,7 @@ export function PdfPage({ doc, page, width, withoutFields = false }: Props) {
         const sheet = document.createElement("canvas");
         sheet.width = Math.max(1, Math.round(viewport.width));
         sheet.height = Math.max(1, Math.round(viewport.height));
-        task = source.render({ canvas: sheet, viewport, background: "#ffffff", annotationMode: withoutFields ? drawn.exceptFields : drawn.all });
+        task = source.render({ canvas: sheet, viewport, background: "#ffffff", annotationMode: withoutFields ? drawn.exceptFields : drawn.all, annotationCanvasMap: withoutFields ? new Map() : undefined });
         await task.promise;
         const target = canvas.current;
         if (!live || !target) return;

@@ -1,28 +1,35 @@
 "use client";
-// The form that was just made comes back six times. The answers are written into
-// real copies of the PDF and read out of them again, as on the Collect page.
+// The form that was just made comes back six times. Two copies have been read
+// already. The rest is written into real copies of the PDF and read out of them
+// again, as on the Collect page.
 import { Download, Files, Table2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Composed } from "@/engine/compose";
 import { browserPen } from "@/engine/paint";
-import type { Table } from "@/engine/table";
+import { collect, type Table } from "@/engine/table";
 import { plural, t } from "@/i18n";
 import { save, toast } from "@/kit";
 import { hand } from "@/lib/handoff";
 import { tableWords } from "@/lib/words";
 import { Paper, type PaperAnswers } from "@/ui/Paper";
 import { useLocale } from "@/use-locale";
-import { type Answered, answers } from "./people";
+import { type Answered, answers, saidBy } from "./people";
 import type { Made } from "./use-issued";
+import "@/ui/answers.css";
 
-type Back = { of: Made; table: Table; files: File[] };
+type Back = { of: Composed; table: Table; files: File[] };
+/** So many copies lie in the table from the start, so that it explains itself. */
+const early = 2;
+/** The page is written once, on some day. The visitor's own day comes in a moment later. */
+const someDay = Date.UTC(2026, 5, 12);
 
 /** What the paper shows, by the name of its fields. */
-function written({ composed }: Made, person: Answered): PaperAnswers {
+function written({ controls, asked }: Composed, person: Answered): PaperAnswers {
   const shown: Record<string, string> = {};
-  for (const [ask, name] of Object.entries(composed.asked)) {
+  for (const [ask, name] of Object.entries(asked)) {
     const said = person.says[ask as keyof Answered["says"]];
     if (!said || ask === "signature") continue;
-    const options = composed.controls.filter((one) => one.kind === "Radio" && one.name === name).map((one) => one.choices);
+    const options = controls.filter((one) => one.kind === "Radio" && one.name === name).map((one) => one.choices);
     shown[name] = ask === "choice" ? (options[person.choice % Math.max(1, options.length)] ?? "") : said;
   }
   return shown;
@@ -30,24 +37,30 @@ function written({ composed }: Made, person: Answered): PaperAnswers {
 
 /** Fills in the PDF for every person and reads the copies back. */
 async function sendBack(made: Made, crowd: readonly Answered[]): Promise<Back> {
-  const [{ fillCopies }, { readReplies }, { collect }] = await Promise.all([import("@/lib/copies"), import("@/lib/replies"), import("@/engine/table")]);
+  const [{ fillCopies }, { readReplies }] = await Promise.all([import("@/lib/copies"), import("@/lib/replies")]);
   const files = await fillCopies(made, crowd);
   const { replies } = await readReplies(files, [], () => undefined);
-  return { of: made, table: collect(replies, tableWords()), files };
+  return { of: made.composed, table: collect(replies, tableWords()), files };
 }
 
-export function Returns({ made }: { made: Made | null }) {
+/** `made` is the finished PDF of this page, once there is one. */
+export function Returns({ composed, made }: { composed: Composed; made: Made | null }) {
   const lang = useLocale();
+  const [today, setToday] = useState(someDay);
+  useEffect(() => setToday(Date.now()), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the answers are written again in another language
-  const crowd = useMemo(answers, [lang]);
+  const crowd = useMemo(() => answers(today), [lang, today]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: so is the table
+  const preview = useMemo(() => collect(crowd.map((person, id) => ({ id, file: person.file, fields: saidBy(composed, person) })), tableWords()), [composed, crowd, lang]);
   const [back, setBack] = useState<Back | null>(null);
   const [busy, setBusy] = useState(false);
   /** How many copies have been read into the table so far. */
-  const [read, setRead] = useState(0);
+  const [read, setRead] = useState(early);
   const steps = useRef<ReturnType<typeof setTimeout>[]>([]);
   // Another form means another pile.
-  const current = back && back.of === made ? back : null;
-  const done = current ? Math.min(read, crowd.length) : 0;
+  const current = back && back.of === composed ? back : null;
+  const { columns, rows } = current?.table ?? preview;
+  const done = current ? Math.min(read, crowd.length) : early;
 
   useEffect(() => () => steps.current.forEach(clearTimeout), []);
 
@@ -55,20 +68,18 @@ export function Returns({ made }: { made: Made | null }) {
     if (!made) return;
     setBusy(true);
     try {
-      const result = await sendBack(made, crowd);
-      setBack(result);
+      setBack(await sendBack(made, crowd));
       const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
       steps.current.forEach(clearTimeout);
-      setRead(quiet ? crowd.length : 1);
-      if (!quiet) steps.current = crowd.slice(1).map((_, at) => setTimeout(() => setRead(at + 2), 170 * (at + 1)));
+      setRead(quiet ? crowd.length : early + 1);
+      if (!quiet) steps.current = crowd.slice(early + 1).map((_, at) => setTimeout(() => setRead(early + at + 2), 170 * (at + 1)));
     } catch {
       toast.error(t("The copies could not be read. Change something about the form and try again."));
     } finally {
       setBusy(false);
     }
   };
-  const missing = current?.table.rows.reduce((sum, row) => sum + row.missing, 0) ?? 0;
-  const columns = current?.table.columns ?? [];
+  const missing = rows.reduce((sum, row) => sum + row.missing, 0);
   const download = async () => {
     if (!current) return;
     const { toCsv } = await import("@/engine/table");
@@ -83,18 +94,22 @@ export function Returns({ made }: { made: Made | null }) {
       </div>
       <div className="returns-desk">
         <div className="pile" role="img" aria-label={plural(crowd.length - done, "{count} form is still on the pile", "{count} forms are still on the pile")} data-user-content="">
-          {made
-            ? crowd.map((person, at) => (
-                <div key={person.name} className="pile-sheet" data-read={at < done} style={{ "--at": at } as React.CSSProperties}>
-                  <Paper composed={made.composed} measure={browserPen.measure} answers={written(made, person)} signature={person.says.signature ? { typed: person.name } : undefined} label="" />
-                </div>
-              ))
-            : null}
+          {crowd.map((person, at) =>
+            at < early ? null : (
+              <div key={person.name} className="pile-sheet" data-read={at < done} style={{ "--at": at - early } as React.CSSProperties}>
+                <Paper composed={composed} measure={browserPen.measure} answers={written(composed, person)} signature={person.says.signature ? { typed: person.name } : undefined} label="" />
+              </div>
+            ),
+          )}
         </div>
         <div className="returns-table">
-          {current ? (
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard
-            <div className="sheet-scroll" tabIndex={0} role="region" aria-label={t("Answers")}>
+          {columns.length ? (
+            <section
+              className="sheet-scroll"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard
+              tabIndex={0}
+              aria-label={t("Answers")}
+            >
               <table className="answers" data-user-content="">
                 <thead>
                   <tr>
@@ -106,10 +121,10 @@ export function Returns({ made }: { made: Made | null }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {current.table.rows.map((row, at) => (
+                  {rows.map((row, at) => (
                     <tr key={row.id} data-in={at < done}>
                       {row.cells.map((cell, index) => (
-                        <td key={columns[index].key} data-state={cell.state}>
+                        <td key={columns[index].key} data-state={at < done ? cell.state : undefined}>
                           {at < done ? (cell.state === "missing" ? t("missing") : cell.text) : ""}
                         </td>
                       ))}
@@ -117,20 +132,9 @@ export function Returns({ made }: { made: Made | null }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </section>
           ) : (
-            <table className="answers answers-empty" aria-hidden="true">
-              <tbody>
-                {crowd.map((person) => (
-                  <tr key={person.name}>
-                    <td />
-                    <td />
-                    <td />
-                    <td />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <p className="returns-none">The form asks for nothing yet. Tick something in its second part.</p>
           )}
           <div className="returns-actions">
             {current ? (
@@ -146,13 +150,10 @@ export function Returns({ made }: { made: Made | null }) {
                 <p role="status">{plural(missing, "{count} answer is missing", "{count} answers are missing")}</p>
               </>
             ) : (
-              <>
-                <button type="button" className="btn btn-main" onClick={() => void gather()} disabled={!made?.fields || busy}>
-                  <Table2 size={18} aria-hidden="true" />
-                  Collect the answers
-                </button>
-                {made && !made.fields ? <p>The form asks for nothing yet. Tick something in its second part.</p> : null}
-              </>
+              <button type="button" className="btn btn-main" onClick={() => void gather()} disabled={!made?.fields || busy || !columns.length}>
+                <Table2 size={18} aria-hidden="true" />
+                Collect the other four
+              </button>
             )}
           </div>
         </div>
