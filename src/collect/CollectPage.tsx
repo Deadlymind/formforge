@@ -1,0 +1,288 @@
+"use client";
+// The pile of forms that came back: read on this device, shown as one table.
+import { Copy, Download, Eraser, FilePlus2, Redo2, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { collect, type CsvOptions, isCountable, type Table, tally, toCsv } from "@/engine/table";
+import { locale, plural, t } from "@/i18n";
+import { copy, save, SendMenu, toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
+import { take } from "@/lib/handoff";
+import { readReplies, type Returned, type Trouble } from "@/lib/replies";
+import { tableWords } from "@/lib/words";
+import { FileMenu } from "@/ui/FileMenu";
+import { useLocale } from "@/use-locale";
+import { Tally } from "./Tally";
+import "@/ui/work.css";
+import "./collect.css";
+
+type Pile = { replies: Returned[]; /** Made up, for a first look. */ example?: boolean };
+const none: Pile = { replies: [] };
+/** So many rows are drawn at once. The table that is saved always has all of them. */
+const page = 200;
+
+/** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
+const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
+
+function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; remove: (id: number) => void }) {
+  return (
+    <table className="answers" data-user-content="">
+      <thead>
+        <tr>
+          <th scope="col">{t("File")}</th>
+          {table.columns.map((column) => (
+            <th key={column.key} scope="col">
+              {column.title}
+            </th>
+          ))}
+          <td />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <th scope="row">{row.file}</th>
+            {row.cells.map((cell, at) => (
+              <td key={table.columns[at].key} data-state={cell.state}>
+                {cell.state === "missing" ? t("missing") : cell.state === "absent" ? t("not asked") : cell.text}
+              </td>
+            ))}
+            <td className="answers-tool">
+              <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: row.file })} title={t("Remove {name}", { name: row.file })} onClick={() => remove(row.id)}>
+                <X size={17} aria-hidden="true" />
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function CollectPage() {
+  const lang = useLocale();
+  const pile = useHistory<Pile>(none);
+  const { replies, example: isExample } = pile.value;
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [troubles, setTroubles] = useState<Trouble[]>([]);
+  const [onlyGaps, setOnlyGaps] = useState(false);
+  const [shown, setShown] = useState(page);
+  const [separator, setSeparator] = useState<NonNullable<CsvOptions["separator"]> | null>(null);
+  const [mark, setMark] = useState<string | null>(null);
+  /** Whether anything was found to start with. */
+  const [looked, setLooked] = useState(false);
+  const draft = useDraft<{ replies: Returned[] }>("collect", isExample || !replies.length ? null : { replies }, pile.reset);
+  const { set, reset } = pile;
+  const present = useRef(pile.value);
+  useEffect(() => {
+    present.current = pile.value;
+  });
+
+  const add = useCallback(
+    async (files: File[]) => {
+      const before = present.current.example ? [] : present.current.replies;
+      setTroubles([]);
+      setProgress({ done: 0, total: files.length });
+      const { replies: more, troubles: left } = await readReplies(files, before, (done) => setProgress({ done, total: files.length }));
+      setProgress(null);
+      setLooked(true);
+      setTroubles(left);
+      if (!more.length) return;
+      set({ replies: [...before, ...more] });
+      toast.success(plural(more.length, "{count} form added to the table", "{count} forms added to the table"));
+    },
+    [set],
+  );
+  const example = useCallback(async () => {
+    try {
+      const { exampleReplies } = await import("@/lib/examples");
+      const result = await readReplies(await exampleReplies(), [], () => undefined);
+      if (!present.current.replies.length || present.current.example) reset({ replies: result.replies, example: true });
+    } catch {
+      toast.error(t("The example could not be made. Add your own forms instead."));
+    } finally {
+      setLooked(true);
+    }
+  }, [reset]);
+
+  // A pile from another page comes first, then the one that was left here, then an example.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!draft.ready || started.current) return;
+    started.current = true;
+    void take("collect").then((work) => {
+      if (work) void add(work.files);
+      else if (!present.current.replies.length) void example();
+    });
+  }, [draft.ready, add, example]);
+  const spoken = useRef(lang);
+  useEffect(() => {
+    if (spoken.current === lang) return;
+    spoken.current = lang;
+    if (isExample) void example();
+  }, [lang, isExample, example]);
+
+  const { forget } = draft;
+  const clear = () => {
+    set(none);
+    setTroubles([]);
+    void forget();
+    toast(t("The table is empty again."), { action: { label: t("Undo"), onClick: pile.undo } });
+  };
+  const remove = (id: number) => set((now) => ({ ...now, replies: now.replies.filter((one) => one.id !== id) }));
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: yes and no are written in the language of the page
+  const table = useMemo(() => collect(replies, tableWords()), [replies, lang]);
+  const missing = table.rows.reduce((sum, row) => sum + row.missing, 0);
+  const gaps = table.rows.filter((row) => row.missing > 0);
+  const rows = onlyGaps ? gaps : table.rows;
+  const counted = table.columns.flatMap((column, at) => (isCountable(column) ? [{ column, counts: tally(table, at) }] : []));
+
+  const by = separator ?? usualSeparator();
+  const gap = mark ?? t("missing");
+  const csv = (one: NonNullable<CsvOptions["separator"]>) => toCsv({ ...table, rows }, { separator: one, file: t("File"), missing: gap });
+  const outName = `${t("answers")}.${by === "\t" ? "tsv" : "csv"}`;
+  const type = by === "\t" ? "text/tab-separated-values" : "text/csv";
+  const download = () => save(new Blob([csv(by)], { type }), outName);
+  // Spreadsheets take pasted cells apart at tabs, and need no mark at the start.
+  const copyAll = () => void copy(csv("\t").slice(1), t("Copied the table. Paste it into a spreadsheet."));
+
+  const intake = useIntake({ accept: ".pdf", multiple: true, dropText: t("Drop the forms to read their answers"), onFiles: (files) => void add(files) });
+  const ready = rows.length > 0 && !progress;
+  useCommands([
+    { id: "add-forms", title: t("Add forms"), group: t("Collect"), keys: "mod+o", run: intake.pick },
+    { id: "save-table", title: t("Download the table"), group: t("Collect"), keys: "mod+s", run: download, when: ready },
+    { id: "copy-table", title: t("Copy the table"), group: t("Collect"), keys: "mod+shift+c", run: copyAll, when: ready },
+    { id: "undo", title: t("Undo"), group: t("Collect"), keys: "mod+z", run: pile.undo, when: pile.canUndo },
+    { id: "redo", title: t("Redo"), group: t("Collect"), keys: ["mod+shift+z", "mod+y"], run: pile.redo, when: pile.canRedo },
+    { id: "clear-table", title: t("Clear the table"), group: t("Collect"), run: clear, when: replies.length > 0 && !isExample },
+  ]);
+
+  const count = plural(replies.length, "{count} form", "{count} forms");
+  return (
+    <section className="work" aria-label={t("Collect forms that came back")}>
+      {intake.field}
+      {isExample || !replies.length ? (
+        <div className="work-strip">
+          <h1>Collect the forms that came back</h1>
+          <p>{isExample ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
+          <button type="button" className="btn btn-small btn-main" onClick={intake.pick}>
+            <FilePlus2 size={18} aria-hidden="true" />
+            Add your forms
+          </button>
+        </div>
+      ) : (
+        <h1 className="unseen">Collect the forms that came back</h1>
+      )}
+      <div className="work-bar">
+        <FileMenu
+          name={count}
+          title={t("What to do with these forms")}
+          actions={[
+            { icon: FilePlus2, title: t("Add forms"), run: intake.pick },
+            { icon: Eraser, title: t("Clear the table"), run: clear, disabled: !replies.length || isExample },
+          ]}
+        />
+        <div className="work-group">
+          <button type="button" className="icon-btn" aria-label="Undo" title={t("Undo")} disabled={!pile.canUndo} onClick={pile.undo}>
+            <Undo2 size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Redo" title={t("Redo")} disabled={!pile.canRedo} onClick={pile.redo}>
+            <Redo2 size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <label className="work-group collect-filter tick">
+          <input type="checkbox" checked={onlyGaps} disabled={!gaps.length && !onlyGaps} onChange={(event) => setOnlyGaps(event.currentTarget.checked)} />
+          <span>Only forms with gaps</span>
+        </label>
+      </div>
+      <div className="work-main">
+        <button type="button" className="btn btn-main" onClick={download} disabled={!ready}>
+          <Download size={18} aria-hidden="true" />
+          Download the table
+        </button>
+      </div>
+
+      <div className="work-desk collect-desk">
+        {progress ? (
+          <div className="work-wait" role="status">
+            <p>{t("Reading form {number} of {total}", { number: Math.min(progress.done + 1, progress.total), total: progress.total })}</p>
+            <progress value={progress.done} max={progress.total} aria-label={t("Forms read")} />
+          </div>
+        ) : null}
+        {troubles.length ? (
+          <section className="collect-troubles" role="alert">
+            <h2>{plural(troubles.length, "{count} file was left out", "{count} files were left out")}</h2>
+            <button type="button" className="icon-btn" aria-label={t("Close")} onClick={() => setTroubles([])}>
+              <X size={18} aria-hidden="true" />
+            </button>
+            <ul data-user-content="">
+              {troubles.slice(0, 20).map((one, at) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two files may share a name
+                <li key={at}>
+                  <strong>{one.file}</strong>
+                  <span>{one.text}</span>
+                </li>
+              ))}
+            </ul>
+            {troubles.length > 20 ? <p>{plural(troubles.length - 20, "and {count} more", "and {count} more")}</p> : null}
+          </section>
+        ) : null}
+        {!progress && rows.length ? (
+          <>
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table that scrolls sideways has to take the keyboard */}
+            <div className="sheet-scroll" tabIndex={0} role="region" aria-label={t("Answers")}>
+              <Answers table={table} rows={rows.slice(0, shown)} remove={remove} />
+            </div>
+            {rows.length > shown ? (
+              <button type="button" className="btn btn-small collect-more" onClick={() => setShown(rows.length)}>
+                {t("Show all {count} rows", { count: rows.length })}
+              </button>
+            ) : null}
+            {counted.length && !onlyGaps ? (
+              <div className="tallies" data-user-content="">
+                {counted.map(({ column, counts }) => (
+                  <Tally key={column.key} column={column} counts={counts} />
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {!progress && !rows.length ? <p className="work-wait">{looked ? t("No forms yet. Drop them here, or press Add your forms.") : t("Reading the example…")}</p> : null}
+      </div>
+
+      <aside className="work-side" aria-label={t("Before you save")}>
+        <dl className="collect-sum">
+          <div>
+            <dt>Forms</dt>
+            <dd>{replies.length}</dd>
+          </div>
+          <div>
+            <dt>Questions</dt>
+            <dd>{table.columns.length}</dd>
+          </div>
+          <div data-bad={missing > 0}>
+            <dt>Answers missing</dt>
+            <dd>{missing}</dd>
+          </div>
+        </dl>
+        <label className="cell">
+          <span>A missing answer says</span>
+          <input value={gap} maxLength={40} onChange={(event) => setMark(event.currentTarget.value)} data-user-content="" />
+        </label>
+        <label className="cell">
+          <span>Between the columns stands</span>
+          <select value={by} onChange={(event) => setSeparator(event.currentTarget.value as NonNullable<CsvOptions["separator"]>)}>
+            <option value=",">a comma</option>
+            <option value=";">a semicolon</option>
+            <option value={"\t"}>a tab</option>
+          </select>
+        </label>
+        <p className="note">If a spreadsheet puts everything into one column, choose the other sign and download it again.</p>
+        <button type="button" className="btn btn-small" onClick={copyAll} disabled={!ready}>
+          <Copy size={17} aria-hidden="true" />
+          Copy the table
+        </button>
+        <SendMenu like={{ name: "answers.csv", type: "text/csv" }} make={() => [new File([csv(",")], `${t("answers")}.csv`, { type: "text/csv" })]} className="btn btn-small" disabled={!ready} />
+      </aside>
+    </section>
+  );
+}

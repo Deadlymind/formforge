@@ -1,0 +1,113 @@
+"use client";
+// One input for a field of a PDF. It looks the same on the page and in the list
+// of questions, only its frame differs.
+import { PenLine } from "lucide-react";
+import { useId } from "react";
+import type { Signature } from "@/engine/fill";
+import { t } from "@/i18n";
+import { type Answering, answerTo, idOf, isMissing, type Question } from "./form";
+
+export type InputProps = {
+  question: Question;
+  answering: Answering;
+  answer: (name: string, value: string[]) => void;
+  sign: (question: Question) => void;
+  /** Which of its places on the pages this is. */
+  place?: number;
+  /** Mark what is missing in red. */
+  strict: boolean;
+  invalidNote?: string;
+};
+
+export function SignatureInk({ signature }: { signature: Signature }) {
+  return "path" in signature ? (
+    <svg className="signature-ink" viewBox={`0 0 1000 ${signature.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <path d={signature.path} />
+    </svg>
+  ) : (
+    <span className="signature-typed">{signature.typed}</span>
+  );
+}
+
+export function FieldInput({ question, answering, answer, sign, place = 0, strict }: InputProps) {
+  const list = useId();
+  const { kind, name, title, options, required, readOnly, limit, comb, secret, open } = question;
+  const value = answerTo(question, answering);
+  const shared = {
+    id: idOf(question, place),
+    "aria-label": title,
+    "aria-required": required || undefined,
+    "aria-invalid": (strict && isMissing(question, answering)) || undefined,
+    title: title,
+    disabled: readOnly,
+  };
+  if (kind === "Signature") {
+    const signature = answering.signatures[name];
+    return (
+      <button type="button" {...shared} aria-required={undefined} aria-invalid={undefined} data-missing={shared["aria-invalid"]} className="fill-sign" aria-label={signature ? t("{label}: signed", { label: title }) : t("Sign: {label}", { label: title })} onClick={() => sign(question)}>
+        {signature ? (
+          <SignatureInk signature={signature} />
+        ) : (
+          <>
+            <PenLine size={16} aria-hidden="true" />
+            <span>{t("Sign here")}</span>
+          </>
+        )}
+      </button>
+    );
+  }
+  if (kind === "Checkbox" || kind === "Radio") {
+    const state = question.places[place]?.state ?? options[0]?.value ?? "Yes";
+    const says = kind === "Radio" ? (options.find((one) => one.value === state)?.label ?? state) : "";
+    return (
+      <input
+        {...shared}
+        type={kind === "Radio" ? "radio" : "checkbox"}
+        name={name}
+        aria-label={says ? `${title}: ${says}` : title}
+        checked={value[0] === state}
+        onChange={(event) => answer(name, event.currentTarget.checked ? [state] : [])}
+        // A choice can be taken back, which plain radio buttons do not allow.
+        onClick={() => (kind === "Radio" && value[0] === state ? answer(name, []) : undefined)}
+      />
+    );
+  }
+  if (kind === "Dropdown" && !open) {
+    return (
+      <select {...shared} value={value[0] ?? ""} onChange={(event) => answer(name, event.currentTarget.value ? [event.currentTarget.value] : [])}>
+        <option value="" />
+        {options.map((one) => (
+          <option key={one.value} value={one.value}>
+            {one.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (kind === "List") {
+    return (
+      <select {...shared} multiple={open} size={Math.max(2, Math.min(6, options.length))} value={open ? [...value] : (value[0] ?? "")} onChange={(event) => answer(name, [...event.currentTarget.selectedOptions].map((one) => one.value))}>
+        {options.map((one) => (
+          <option key={one.value} value={one.value}>
+            {one.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  const text = value[0] ?? "";
+  const change = (next: string) => answer(name, next ? [limit ? [...next].slice(0, limit).join("") : next] : []);
+  if (kind === "Paragraph") return <textarea {...shared} value={text} onChange={(event) => change(event.currentTarget.value)} />;
+  return (
+    <>
+      <input {...shared} type={secret ? "password" : "text"} data-comb={comb || undefined} autoComplete="off" spellCheck={false} list={kind === "Dropdown" ? list : undefined} value={text} onChange={(event) => change(event.currentTarget.value)} />
+      {kind === "Dropdown" ? (
+        <datalist id={list}>
+          {options.map((one) => (
+            <option key={one.value} value={one.label} />
+          ))}
+        </datalist>
+      ) : null}
+    </>
+  );
+}

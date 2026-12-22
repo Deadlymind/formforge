@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
-import { product } from "./product";
+import { pages, site } from "@/site/info";
+
 export const dynamic = "force-static";
 export default function sitemap(): MetadataRoute.Sitemap {
-  return ["/", "/editor/", "/guide/", "/faq/", "/privacy/"].map((path) => ({
-    url: product.url + path,
-  }));
+  return ["/", ...pages.map((page) => page.href), "/privacy/"].map((path) => ({ url: site.url + path }));
 }

@@ -1,0 +1,193 @@
+.collect-desk {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+.collect-filter {
+  gap: 10px;
+  padding-inline: 16px;
+  border-inline-end: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+.collect-desk .sheet-scroll {
+  max-height: 100%;
+  background: var(--field);
+}
+.collect-desk .answers th[scope="row"],
+.collect-desk .answers thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--ground);
+  box-shadow: 1px 0 0 var(--line);
+}
+[dir="rtl"] .collect-desk .answers :is(th[scope="row"], thead th:first-child) {
+  box-shadow: -1px 0 0 var(--line);
+}
+.collect-desk .answers thead :is(th, td) {
+  background: var(--ground);
+}
+.collect-desk .answers th[scope="row"] {
+  max-width: 200px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 0.94rem;
+  text-overflow: ellipsis;
+}
+.answers td[data-state="absent"] {
+  color: var(--soft);
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-variation-settings: var(--slanted);
+}
+.answers .answers-tool,
+.answers thead td {
+  min-width: 0;
+  width: 1%;
+  padding: 4px;
+  vertical-align: middle;
+}
+.collect-more {
+  justify-self: center;
+}
+.collect-troubles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 2px solid var(--stamp);
+  background: var(--ground);
+}
+.collect-troubles h2 {
+  padding: 10px 16px;
+  color: var(--stamp);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.collect-troubles :is(ul, p) {
+  grid-column: 1 / -1;
+}
+.collect-troubles p {
+  padding: 8px 16px;
+}
+.collect-troubles li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2.4fr);
+  gap: 4px 20px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.96rem;
+  line-height: 1.35;
+}
+.collect-troubles strong {
+  overflow-wrap: anywhere;
+}
+.work-wait progress {
+  appearance: none;
+  width: 260px;
+  max-width: 100%;
+  height: 14px;
+  margin-top: 14px;
+  border: 1.5px solid var(--ink);
+  background: var(--field);
+}
+.work-wait progress::-webkit-progress-bar {
+  background: var(--field);
+}
+.work-wait progress::-webkit-progress-value {
+  background: var(--ink);
+}
+.work-wait progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
+/* Four strokes, and the fifth across them. */
+.tallies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 24px 40px;
+  padding-block: 4px 24px;
+}
+.tally h3 {
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--ink);
+  font-size: 1.1rem;
+  text-wrap: balance;
+}
+.tally dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 10em) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tally dt {
+  overflow-wrap: anywhere;
+  font-size: 0.96rem;
+  line-height: 1.25;
+}
+.tally dd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.tally-count {
+  min-width: 1.6em;
+  text-align: end;
+  font: 700 1.1rem/1 var(--type);
+}
+.tally-gates {
+  display: flex;
+  flex-wrap: wrap;
+  direction: ltr;
+}
+.gate {
+  fill: none;
+  stroke: var(--pencil);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.tally-bar {
+  height: 14px;
+  background: var(--pencil);
+}
+
+.collect-sum {
+  border: 1.5px solid var(--ink);
+}
+.collect-sum > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+}
+.collect-sum > div:first-child {
+  border: 0;
+}
+.collect-sum dt {
+  font-weight: 600;
+}
+.collect-sum dd {
+  font: 700 1.3rem/1.2 var(--type);
+  font-variant-numeric: tabular-nums;
+}
+.collect-sum > div[data-bad="true"] :is(dt, dd) {
+  color: var(--stamp);
+}
+
+@media (max-width: 640px) {
+  .collect-desk .answers th[scope="row"],
+  .collect-desk .answers thead th:first-child {
+    max-width: 118px;
+    min-width: 118px;
+  }
+  .collect-troubles li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

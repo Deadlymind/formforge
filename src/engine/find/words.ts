@@ -1,0 +1,22 @@
+// The words that tell what a field is for, in the languages of this app.
+export const signs = /signature|\bsigned\b|\bsign here|unterschrift|unterzeichn|\bfirma (?:del|de|della|autor|y|e )|\bfirma\b(?!\s*(?:name|ltd|gmbh))|assinatura|handtekening|podpis|подпись|підпис|imza|tanda ?tangan|chữ ký|توقيع|دستخط|हस्ताक्षर|স্বাক্ষর|署名|サイン|서명|签名|签字|簽名/i;
+/** In German, "Firma" is a company. */
+export const german = /\b(?:und|der|die|das|Straße|Vorname|Nachname|Datum|Unterschrift|Anschrift)\b/;
+export const yes = /^(?:yes|y|ja|oui|sí|si|sì|sim|tak|да|так|evet|نعم|ہاں|हाँ|हां|হ্যাঁ|ya|có|はい|예|是)$/i;
+export const no = /^(?:no|n|nein|non|não|nee|nie|нет|ні|hayır|لا|نہیں|नहीं|না|tidak|không|いいえ|아니요|아니오|否)$/i;
+const needed = /\*|\((?:required|obligatoire|obligatorio|obbligatorio|obrigatório|pflichtfeld|erforderlich|verplicht|wymagane|обязательно|обов['’]язково|zorunlu)\)/i;
+export const isNeeded = (text: string) => needed.test(text);
+
+/** Turns the text beside a field into its name: "2. Your name: *" becomes "Your name". */
+export function nameFrom(text: string): string {
+  return text
+    .replace(needed, " ")
+    .replace(/[_…]+|\.{3,}/g, " ")
+    .replace(/^\s*(?:\(?\d{1,3}(?:\.\d{1,2})*[.)]|\(?[a-z]\)|[•▪■▸–-])\s+/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/[\s:：;,.–-]+$/u, "")
+    .replace(/^[\s:：;,.–-]+/u, "")
+    .trim()
+    .slice(0, 90)
+    .trim();
+}

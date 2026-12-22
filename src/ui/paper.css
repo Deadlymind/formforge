@@ -1,0 +1,51 @@
+/* Paper stays white at night: this is what the PDF looks like. */
+.paper {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  direction: ltr;
+}
+.paper-rule,
+.paper-part {
+  transition: transform 0.22s ease-out;
+}
+.paper-part {
+  opacity: 1;
+  transition-property: transform, opacity;
+}
+@starting-style {
+  .paper-part {
+    opacity: 0;
+  }
+}
+.paper-rule {
+  fill: #16402f;
+}
+.paper-rule-faint {
+  fill: #7fa38c;
+}
+.paper text {
+  fill: #12171c;
+}
+.paper-field {
+  fill: none;
+  stroke: #667373;
+  stroke-width: 0.9;
+}
+.paper .paper-answer {
+  fill: #12171c;
+}
+.paper-tick {
+  fill: none;
+  stroke: #12171c;
+  stroke-width: 1.8;
+}
+.paper .paper-ink {
+  fill: #141f5c;
+}
+.paper-ink-typed {
+  font-family: "Courier New", Courier, monospace;
+  font-weight: 700;
+  font-style: italic;
+}
