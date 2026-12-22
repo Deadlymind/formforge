@@ -71,6 +71,9 @@ html:root:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
   & .fill-field > * {
     line-height: 1.2;
   }
+  & :is(.fill-field[data-comb], .kind-comb) > input {
+    letter-spacing: var(--gap);
+  }
 }
 /* Korean lines end at spaces, and Japanese ones between phrases. */
 body:lang(ko) {
@@ -395,12 +398,18 @@ input[type="radio"]:checked {
   border-color: var(--line);
   background-color: transparent;
 }
+/* The box stands at the first line of its words, however many there are. */
 .tick {
+  --high: 34px;
   display: flex;
-  align-items: center;
+  align-items: start;
   gap: 10px;
-  min-height: 34px;
+  min-height: var(--high);
+  padding-block: calc((var(--high) - 1lh) / 2);
   line-height: 1.25;
+}
+.tick > input {
+  margin-top: calc((1lh - 20px) / 2);
 }
 .tick:hover > input:not(:disabled, :checked) {
   background-color: var(--ground-deep);
@@ -422,7 +431,7 @@ input[type="range"] {
     height: 44px;
   }
   .tick {
-    min-height: 44px;
+    --high: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -7,13 +7,13 @@ import type { Issued } from "@/engine/issue";
 import { browserPen } from "@/engine/paint";
 import { locale } from "@/i18n";
 
-export type Made = Issued & { /** Counted in the finished file, not in the plan. */ fields: number; composed: Composed };
 type Recipe = { composed: Composed; seal: Signature | undefined; title: string };
+export type Made = Issued & Pick<Recipe, "composed" | "seal"> & { /** Counted in the finished file, not in the plan. */ fields: number };
 
 async function make({ composed, seal, title }: Recipe): Promise<Made> {
   const [{ issue }, { loadPdf, readForm }] = await Promise.all([import("@/engine/issue"), import("@/engine/read")]);
   const issued = await issue(composed, seal, { pen: browserPen, title, language: locale() });
-  return { ...issued, composed, fields: readForm(await loadPdf(issued.bytes)).fields.length };
+  return { ...issued, composed, seal, fields: readForm(await loadPdf(issued.bytes)).fields.length };
 }
 
 export function useIssued(composed: Composed, seal: Signature | undefined, title: string) {
@@ -29,7 +29,7 @@ export function useIssued(composed: Composed, seal: Signature | undefined, title
     const result = make(recipe);
     running.current = { recipe, result };
     result.catch(() => {
-      running.current = null;
+      if (running.current?.result === result) running.current = null;
     });
     return result;
   }, [composed, seal, title]);

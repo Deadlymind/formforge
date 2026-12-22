@@ -75,9 +75,9 @@ export const toPoints = (rect: Rect, g: Geometry): Rect => {
   return { x: (rect.x * size.width) / 100, y: (rect.y * size.height) / 100, w: (rect.w * size.width) / 100, h: (rect.h * size.height) / 100 };
 };
 
-/** Keeps the physical size and margins of a control when it goes to another page. */
-export function transfer(control: Control, page: number, pages: readonly Geometry[]): Control {
-  return { ...control, page, ...constrain(toPercent(toPoints(control, pages[control.page]), pages[page]), pages[page]) };
+/** Keeps the physical size and margins of a control when it goes to another page, or to a page of another PDF. */
+export function transfer(control: Control, page: number, pages: readonly Geometry[], from = pages): Control {
+  return { ...control, page, ...constrain(toPercent(toPoints(control, from[control.page]), pages[page]), pages[page]) };
 }
 
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

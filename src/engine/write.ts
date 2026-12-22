@@ -17,7 +17,7 @@ import {
 } from "pdf-lib";
 import { defaultAppearance, dress, fontBook, hex, ink, registerFont, ruled } from "./appearance";
 import { captions } from "./caption";
-import { type Control, choicesOf, type Geometry, isField, isTick, keyOf, PdfInputError, plain, toPoints, validate } from "./model";
+import { type Control, choicesOf, type Geometry, isField, isTick, keyOf, PdfInputError, plain, toPoints, unique, validate } from "./model";
 import { userPoint, userRect, widgetPlace } from "./page";
 import { type FormField, inspect, loadPdf, readForm } from "./read";
 import { isWestern, leading, type Pen, plainPen, wrap } from "./text";
@@ -178,8 +178,12 @@ export async function adopt(bytes: Uint8Array): Promise<{ bytes: Uint8Array; con
   const { fields } = readForm(doc);
   const controls: Control[] = [];
   const lifted = fields.filter(canAdopt);
-  const spelling = (field: FormField) => (keyOf(field.label) === field.name ? field.label : field.name);
+  const names = new Set(fields.filter((field) => !canAdopt(field)).map((field) => field.name));
   for (const field of lifted) {
+    const spelling = keyOf(field.label) === field.name ? field.label : field.name;
+    // Files that were joined have the same names again.
+    const name = names.has(field.name) ? unique(spelling, [], [...names]) : spelling;
+    names.add(keyOf(name));
     for (const place of field.places) {
       const kind = field.kind as Control["kind"];
       const option = field.options.find((one) => one.value === place.state);
@@ -189,8 +193,8 @@ export async function adopt(bytes: Uint8Array): Promise<{ bytes: Uint8Array; con
         id: controls.length + 1,
         page: place.page,
         kind,
-        name: spelling(field),
-        tooltip: field.label && field.label !== spelling(field) ? field.label : undefined,
+        name,
+        tooltip: field.label && field.label !== spelling ? field.label : undefined,
         value: kind === "Radio" ? (field.value[0] === place.state ? "checked" : "") : kind === "Checkbox" ? (field.value.length ? "checked" : "") : kind === "Signature" ? "" : (field.value[0] ?? ""),
         choices: kind === "Radio" ? (option?.label ?? "") : kind === "Dropdown" ? field.options.map((one) => one.label).join("\n") : "",
         required: field.required && !field.readOnly,

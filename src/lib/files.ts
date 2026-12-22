@@ -3,8 +3,7 @@
 // is written at every pause. So the PDF is stored once, beside the work, and
 // goes when no work names it any more.
 import { useEffect, useState } from "react";
-import { readKey, writeKey } from "@/kit";
-import { asideOf } from "@/kit/keep";
+import { asideOf, readKey, writeKey } from "@/kit";
 
 export type Place = "editor" | "fill";
 export type Stored = { id: string; name: string; bytes: Uint8Array; /** Made up, for a first look, in this language. */ example?: string };

@@ -7,11 +7,33 @@ import { keyOf } from "./model";
 export type Said = Pick<FormField, "name" | "label" | "kind" | "value" | "options" | "required">;
 export type Reply = { id: number; file: string; fields: readonly Said[] };
 
+/** One answer out of several. Some programs make round buttons for that, others boxes of which only one can be ticked. */
+export const isChoice = ({ kind, options }: Pick<Said, "kind" | "options">): boolean => kind === "Radio" || (kind === "Checkbox" && options.length > 1);
+
 /** The fields that people fill in. Buttons only do something, and what was printed for them to read is no answer. */
 export function saidIn(fields: readonly FormField[]): Said[] {
   return fields
     .filter((field) => field.kind !== "Button" && field.places.length + field.value.length > 0 && (!field.readOnly || field.value.length > 0))
     .map(({ name, label, kind, value, options, required }) => ({ name, label, kind, value, options, required }));
+}
+/** The copies of a form in one file. When filled forms are joined, all their fields are there again for every person. */
+export function copiesIn(said: readonly Said[]): Said[][] {
+  const again = new Map<string, Said[]>();
+  for (const field of said) again.set(field.name, [...(again.get(field.name) ?? []), field]);
+  const several = [...again.values()].filter((one) => one.length > 1).length;
+  if (several * 2 > again.size) {
+    const copies: Said[][] = [];
+    const times = new Map<string, number>();
+    for (const field of said) {
+      const at = times.get(field.name) ?? 0;
+      times.set(field.name, at + 1);
+      copies[at] ??= [];
+      copies[at].push(field);
+    }
+    return copies;
+  }
+  // Here and there a name is used twice in a single form. Then both answers belong to it.
+  return [[...again.values()].map(([first, ...more]) => (more.length ? { ...first, value: [...new Set([first, ...more].flatMap((one) => one.value))] } : first))];
 }
 
 export type Column = {
@@ -20,10 +42,10 @@ export type Column = {
   title: string;
   kind: FieldKind;
   required: boolean;
-  /** The answers one could choose from. */
+  /** The answers one could choose from. A single box to tick is no choice. */
   options: string[];
 };
-export type Cell = { text: string; state: "given" | "missing" | "absent" };
+export type Cell = { text: string; /** One by one, where several answers were chosen. */ each?: string[]; state: "given" | "missing" | "absent" };
 export type Row = { id: number; file: string; cells: Cell[]; missing: number };
 export type Table = { columns: Column[]; rows: Row[] };
 export type TableWords = { yes: string; no: string; signed: string };
@@ -39,15 +61,19 @@ export function titleOf(field: Pick<Said, "name" | "label">): string {
 
 export function answerOf(field: Said, words: TableWords): Cell {
   const { kind, value, options, required } = field;
-  if (kind === "Checkbox") {
+  if (kind === "Checkbox" && !isChoice(field)) {
     // Leaving a box empty is an answer too, unless the form insists on the tick.
     if (value.length) return { text: words.yes, state: "given" };
     return required ? { text: "", state: "missing" } : { text: words.no, state: "given" };
   }
   if (kind === "Signature") return value.length ? { text: words.signed, state: "given" } : { text: "", state: "missing" };
-  const text = value.map((one) => options.find((option) => option.value === one)?.label ?? one).join("; ").trim();
-  return text ? { text, state: "given" } : { text: "", state: "missing" };
+  const each = value.map((one) => options.find((option) => option.value === one)?.label ?? one);
+  const text = each.join("; ").trim();
+  if (!text) return { text: "", state: "missing" };
+  return each.length > 1 ? { text, each, state: "given" } : { text, state: "given" };
 }
+
+const offered = (field: Said): string[] => (field.kind === "Checkbox" && !isChoice(field) ? [] : field.options.map((one) => one.label));
 
 export function collect(replies: readonly Reply[], words: TableWords): Table {
   const columns: Column[] = [];
@@ -59,12 +85,12 @@ export function collect(replies: readonly Reply[], words: TableWords): Table {
       if (known) {
         before = columns.indexOf(known);
         known.required ||= field.required;
-        for (const option of field.options) if (!known.options.includes(option.label)) known.options.push(option.label);
+        for (const option of offered(field)) if (!known.options.includes(option)) known.options.push(option);
         // A signature that has been drawn comes back as a text that says so.
         if (field.kind === "Signature") known.kind = "Signature";
         continue;
       }
-      const column: Column = { key: field.name, title: titleOf(field), kind: field.kind, required: field.required, options: field.options.map((one) => one.label) };
+      const column: Column = { key: field.name, title: titleOf(field), kind: field.kind, required: field.required, options: offered(field) };
       byKey.set(field.name, column);
       // A question that only some forms have stands behind the one before it.
       before += 1;
@@ -82,13 +108,13 @@ export function collect(replies: readonly Reply[], words: TableWords): Table {
   return { columns, rows };
 }
 
-/** How often each answer was given, most frequent first in lists that are open. */
+/** How often each answer was given, also those that nobody chose. */
 export function tally(table: Table, column: number): { text: string; count: number }[] {
-  const { options, kind } = table.columns[column];
-  const counts = new Map<string, number>(kind === "Radio" || kind === "Dropdown" || kind === "List" ? options.map((one) => [one, 0]) : []);
+  const counts = new Map<string, number>(table.columns[column].options.map((one) => [one, 0]));
   for (const row of table.rows) {
     const cell = row.cells[column];
-    if (cell.state === "given") counts.set(cell.text, (counts.get(cell.text) ?? 0) + 1);
+    if (cell.state !== "given") continue;
+    for (const text of cell.each ?? [cell.text]) counts.set(text, (counts.get(text) ?? 0) + 1);
   }
   return [...counts].map(([text, count]) => ({ text, count }));
 }

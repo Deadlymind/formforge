@@ -7,7 +7,6 @@ import { locale, plural, t } from "@/i18n";
 import { copy, save, SendMenu, toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
 import { take } from "@/lib/handoff";
 import { readReplies, type Returned, type Trouble } from "@/lib/replies";
-import { useSettled } from "@/lib/settled";
 import { tableWords } from "@/lib/words";
 import { Answer, lengthOf } from "@/ui/Answer";
 import { Undos } from "@/ui/BarParts";
@@ -81,7 +80,7 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
 
 export function CollectPage() {
   const lang = useLocale();
-  const pile = useSettled(useHistory<Pile>(none), "cleared");
+  const pile = useHistory<Pile>(none);
   const { replies, example: spoken } = pile.value;
   const isExample = !!spoken;
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -121,7 +120,10 @@ export function CollectPage() {
         const { replies: more, troubles: left } = await readReplies(all, own(), step);
         setTroubles(left);
         if (!more.length) return;
-        present.current = { replies: [...own(), ...more] };
+        // Rows may have gone or come back in the meantime, so the numbers are given out only now.
+        const before = own();
+        const last = before.reduce((most, one) => Math.max(most, one.id), 0);
+        present.current = { replies: [...before, ...more.map((one) => ({ ...one, id: last + one.id }))] };
         set(present.current);
         toast.success(plural(more.length, "{count} form added to the table", "{count} forms added to the table"));
       } catch {
@@ -197,13 +199,14 @@ export function CollectPage() {
   ]);
 
   const count = plural(replies.length, "{count} form", "{count} forms");
+  const isWaiting = !looked && !progress;
   return (
     <section className="work" aria-label={t("Collect forms that came back")}>
       {intake.field}
       {isExample || !replies.length ? (
         <div className="work-strip">
           <h1>Collect the forms that came back</h1>
-          <p>{isExample && replies.length ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
+          <p>{isWaiting || (isExample && replies.length) ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
           <button type="button" className="btn btn-small btn-main" onClick={intake.pick}>
             <FilePlus2 size={18} aria-hidden="true" />
             Add your forms
@@ -234,7 +237,7 @@ export function CollectPage() {
         </button>
       </div>
 
-      <div className="work-desk collect-desk">
+      <div className="work-desk collect-desk" data-waiting={isWaiting || undefined}>
         {progress ? (
           <div className="work-wait" role="status">
             <p>{t("Reading form {number} of {total}", { number: Math.min(progress.done + 1, progress.total), total: progress.total })}</p>

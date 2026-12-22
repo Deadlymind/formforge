@@ -169,11 +169,11 @@
   margin-top: 18px;
 }
 
-/* The name of the file, and what can be done with it. */
+/* The name of the file, and what can be done with it. A long name takes the room that is left. */
 .file-cell {
   display: flex;
   min-width: 0;
-  max-width: 280px;
+  max-width: clamp(280px, calc(var(--letters) * 10px + 64px), 460px);
   flex: 1 1 110px;
   border-inline-end: 1px solid var(--line);
 }

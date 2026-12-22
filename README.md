@@ -14,7 +14,7 @@ FormForge makes PDFs that people can fill in, sign and send back. It covers the 
 - **Set the order of the Tab key** by dragging the list of fields, or have it sorted into reading order.
 - **Edit forms from other programs.** Their fields stay as they are, or can be taken over and changed.
 - **Fill in and sign.** On the page itself or as a list of questions. Signatures are drawn or typed. A copy can be printed flat, so that its answers can no longer be changed.
-- **Collect what comes back.** Drop a pile of filled PDFs and get one table with every answer, with the missing ones marked. It leaves as CSV or goes to a spreadsheet by copy and paste.
+- **Collect what comes back.** Drop a pile of filled PDFs and get one table with every answer, with the missing ones marked. Forms that someone joined into one file are taken apart again. It leaves as CSV or goes to a spreadsheet by copy and paste.
 
 It speaks 20 languages, including Arabic and Urdu from right to left, works offline once it has been loaded, has a dark theme, and can be used with the keyboard alone. PDFs may have up to 300 pages and 40 MB, with up to 250 new fields.
 

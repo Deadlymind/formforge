@@ -3,7 +3,7 @@
 // the order of the Tab key, and a slip with everything about the chosen one.
 import { Download, FilePlus2, FileUp, History, ListOrdered, PencilRuler, SlidersHorizontal, SquarePlus, Umbrella } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Alignment, arrange, byPage, type Control, constrain, countFields, display, insert, isField, isTick, type Kind, maxFields, PdfInputError, type Problem, type Rect, readingOrder, toPercent, toPoints, transfer, validate } from "@/engine/model";
+import { type Alignment, arrange, byPage, type Control, constrain, countFields, display, type Geometry, insert, isField, isTick, type Kind, maxFields, PdfInputError, type Problem, type Rect, readingOrder, toPercent, toPoints, transfer, validate } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
 import { readsFromRight } from "@/engine/text";
 import { type Answering, nothing } from "@/fill/form";
@@ -57,7 +57,8 @@ export function Editor() {
   const [busy, setBusy] = useState(false);
   /** Whether the form has been refused once. From then on it says what is wrong. */
   const [strict, setStrict] = useState(false);
-  const [clip, setClip] = useState<Control[]>([]);
+  /** What was copied, with the pages it was on. It outlives them, so that it can be pasted into another PDF. */
+  const [clip, setClip] = useState<{ controls: Control[]; pages: Geometry[] }>({ controls: [], pages: [] });
   const [desk, setDesk] = useState<HTMLElement | null>(null);
   const wide = useWide(desk);
 
@@ -196,7 +197,7 @@ export function Editor() {
     if (picked.length && !isFull(picked.length)) add(copied(picked, all));
   };
   const paste = () => {
-    if (g && !isFull(clip.length)) add(copied(clip, all, at));
+    if (g && !isFull(clip.controls.length)) add(copied(clip.controls, all, at, clip.pages));
   };
   const toPage = (to: number, copy: boolean) => {
     if (copy) {
@@ -287,7 +288,6 @@ export function Editor() {
   const isChosen = building && picked.length > 0;
   useNudge(isChosen, nudge);
   useWayBack(".slip", () => (picked.length === 1 ? document.getElementById(controlId(picked[0].id)) : null));
-  const noop = () => undefined;
   const [fileGroup, editGroup, fieldGroup] = [t("File"), t("Edit"), t("Fields")];
   useCommands([
     { id: "open", title: t("Open a file"), group: fileGroup, keys: "mod+o", run: intake.pick },
@@ -297,13 +297,13 @@ export function Editor() {
     { id: "try", title: trial ? t("Go back to building") : t("Fill it in to try it"), group: fileGroup, keys: "alt+p", run: () => void tryOut(!trial), when: !!base },
     { id: "undo", title: t("Undo"), group: editGroup, keys: "mod+z", run: form.undo, when: building && form.canUndo },
     { id: "redo", title: t("Redo"), group: editGroup, keys: ["mod+shift+z", "mod+y"], run: form.redo, when: building && form.canRedo },
-    { id: "copy", title: t("Copy"), group: editGroup, keys: "mod+c", run: () => setClip(picked), when: isChosen, whileWriting: false, onlyKeys: true },
-    { id: "paste", title: t("Paste"), group: editGroup, keys: "mod+v", run: paste, when: building && clip.length > 0, whileWriting: false, onlyKeys: true },
+    { id: "copy", title: t("Copy"), group: editGroup, keys: "mod+c", run: () => setClip({ controls: picked, pages }), when: isChosen, whileWriting: false, onlyKeys: true },
+    { id: "paste", title: t("Paste"), group: editGroup, keys: "mod+v", run: paste, when: building && clip.controls.length > 0, whileWriting: false, onlyKeys: true },
     { id: "duplicate", title: t("Duplicate"), group: editGroup, keys: "mod+d", run: duplicate, when: isChosen },
     { id: "delete", title: t("Delete"), group: editGroup, keys: ["delete", "backspace"], run: () => remove(), when: isChosen },
     { id: "all", title: t("Choose all fields on this page"), group: editGroup, keys: "mod+a", run: () => setChosen(controls.filter((one) => one.page === at).map((one) => one.id)), when: building && controls.length > 0, whileWriting: false },
-    { id: "move", title: t("Move the chosen field by one point, or by ten"), group: editGroup, keys: ["arrowright", "shift+arrowright"], run: noop, when: isChosen, onlyKeys: true },
-    { id: "size", title: t("Make it larger or smaller"), group: editGroup, keys: ["alt+arrowright", "alt+shift+arrowright"], run: noop, when: isChosen, onlyKeys: true },
+    { id: "move", title: t("Move the chosen field by one point, or by ten"), group: editGroup, keys: ["arrowright", "shift+arrowright"], when: isChosen },
+    { id: "size", title: t("Make it larger or smaller"), group: editGroup, keys: ["alt+arrowright", "alt+shift+arrowright"], when: isChosen },
     {
       id: "let-go",
       title: t("Let go of a tool or a field"),

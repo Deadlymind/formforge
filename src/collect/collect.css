@@ -128,6 +128,12 @@
     box-shadow: calc(var(--way) * -7px) 0 0 var(--shade);
   }
 }
+/* On a phone the settings stand below the table, and do not come into sight before it. */
+@media (max-width: 999px) {
+  .collect-desk[data-waiting] {
+    min-height: 100dvh;
+  }
+}
 .collect-more {
   justify-self: center;
 }

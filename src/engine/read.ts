@@ -17,6 +17,8 @@ export type Place = {
 };
 export type Option = { value: string; label: string };
 export type FormField = {
+  /** Its name, made unique where files were joined that have the same fields. */
+  key: string;
   /** The full name, with periods between a group and its fields. */
   name: string;
   /** What readers show and speak, or an empty text. */
@@ -105,6 +107,7 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
   const form = acroForm instanceof PDFDict ? acroForm : undefined;
   const fields: FormField[] = [];
   const seen = new Set<PDFDict>();
+  const times = new Map<string, number>();
 
   const placeOf = ({ dict, ref }: Found): Place | undefined => {
     const owner = dict.get(key("P"));
@@ -173,7 +176,10 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
     const fonts = book instanceof PDFDict ? book.lookup(key("Font")) : undefined;
     const font = fonts instanceof PDFDict && fontKey ? fonts.lookup(key(fontKey)) : undefined;
     const align = numberOf(inherited(dict, "Q") ?? form?.lookup(key("Q"))) ?? 0;
+    const before = times.get(name) ?? 0;
+    times.set(name, before + 1);
     fields.push({
+      key: before ? `${name}\n${before + 1}` : name,
       name,
       label: textOf(inherited(dict, "TU")) ?? (widgets[0] ? (textOf(widgets[0].dict.lookup(key("TU"))) ?? "") : ""),
       kind,

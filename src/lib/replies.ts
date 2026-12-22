@@ -16,13 +16,12 @@ async function markOf(bytes: Uint8Array, name: string): Promise<string> {
   }
 }
 
-/** Files that are added to the list while it is read are read as well. */
+/** Files that are added to the list while it is read are read as well. The replies are numbered from 1. */
 export async function readReplies(files: readonly File[], known: readonly Returned[], step: (done: number) => void): Promise<{ replies: Returned[]; troubles: Trouble[] }> {
-  const [{ loadPdf, readForm }, { saidIn }] = await Promise.all([import("@/engine/read"), import("@/engine/table")]);
+  const [{ loadPdf, readForm }, { copiesIn, saidIn }] = await Promise.all([import("@/engine/read"), import("@/engine/table")]);
   const replies: Returned[] = [];
   const troubles: Trouble[] = [];
   const marks = new Set(known.map((one) => one.mark));
-  let id = Math.max(0, ...known.map((one) => one.id));
   for (const [at, file] of files.entries()) {
     step(at);
     // The page gets a moment to draw how far this is.
@@ -32,11 +31,12 @@ export async function readReplies(files: readonly File[], known: readonly Return
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mark = await markOf(bytes, file.name);
       if (marks.has(mark)) throw new PdfInputError("The same file is in the table already.");
-      const fields = saidIn(readForm(await loadPdf(bytes)).fields);
-      if (!fields.length) throw new PdfInputError("This PDF has no fields. A printout or a photo of a form holds no answers that can be read.");
+      const copies = copiesIn(saidIn(readForm(await loadPdf(bytes)).fields));
+      if (!copies[0].length) throw new PdfInputError("This PDF has no fields. A printout or a photo of a form holds no answers that can be read.");
       marks.add(mark);
-      id += 1;
-      replies.push({ id, file: file.name, fields, mark });
+      copies.forEach((fields, nth) => {
+        replies.push({ id: replies.length + 1, file: copies.length > 1 ? file.name.replace(/(\.\w+)?$/, ` (${nth + 1})$1`) : file.name, fields, mark });
+      });
     } catch (error) {
       troubles.push({ file: file.name, text: error instanceof PdfInputError ? t(error.message) : t("Could not open this PDF. Choose an intact, unencrypted document.") });
     }

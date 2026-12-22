@@ -1,8 +1,7 @@
 // Takes work from one page of this site to another. It waits in the storage of
 // this browser, and is taken out as soon as the other page has it.
 import type { Control } from "@/engine/model";
-import { readKey, removeKey, writeKey } from "@/kit";
-import { asideOf } from "@/kit/keep";
+import { asideOf, readKey, removeKey, writeKey } from "@/kit";
 import { drawerOf } from "./files";
 
 export type Work = {

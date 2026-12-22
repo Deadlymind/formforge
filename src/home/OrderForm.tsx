@@ -48,9 +48,9 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   const { made, failed, get } = useIssued(composed, order.signature, title);
   const [busy, setBusy] = useState(false);
   // The stamp belongs to the form that was saved. After a change it is another form.
-  const [stamped, setStamped] = useState<unknown>(null);
+  const [stamped, setStamped] = useState<Pick<Made, "composed" | "seal"> | null>(null);
   const [today, setToday] = useState("");
-  const isStamped = stamped === composed;
+  const isStamped = stamped?.composed === composed && stamped.seal === order.signature;
   const { free, height } = composed;
   const fromIdea = order.source === "idea";
 
@@ -62,14 +62,14 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   const download = async () => {
     setBusy(true);
     try {
-      const { bytes, fields } = await get();
+      const { bytes, fields, seal } = await get();
       if (!fields) {
         toast.error(t("The form asks for nothing yet. Tick something in its second part."), { id: "nothing" });
         return;
       }
       save(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), fileName(title, "pdf", "form"));
       setToday(new Date().toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric" }));
-      setStamped(composed);
+      setStamped({ composed, seal });
     } catch {
       failure();
     } finally {

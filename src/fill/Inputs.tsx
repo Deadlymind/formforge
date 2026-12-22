@@ -5,13 +5,14 @@ import { PenLine } from "lucide-react";
 import { useId } from "react";
 import type { Signature } from "@/engine/fill";
 import { inkFrame } from "@/engine/ink";
+import { isChoice } from "@/engine/table";
 import { t } from "@/i18n";
 import { type Answering, answerTo, idOf, isMissing, type Question } from "./form";
 
 export type InputProps = {
   question: Question;
   answering: Answering;
-  answer: (name: string, value: string[]) => void;
+  answer: (key: string, value: string[]) => void;
   sign: (question: Question) => void;
   /** Which of its places on the pages this is. */
   place?: number;
@@ -31,7 +32,7 @@ function SignatureInk({ signature }: { signature: Signature }) {
 
 export function FieldInput({ question, answering, answer, sign, place = 0, strict }: InputProps) {
   const list = useId();
-  const { kind, name, title, options, required, readOnly, limit, comb, secret, open } = question;
+  const { kind, key: name, title, options, required, readOnly, limit, comb, secret, open } = question;
   const value = answerTo(question, answering);
   const missing = (strict && isMissing(question, answering)) || undefined;
   const shared = {
@@ -59,7 +60,7 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
   }
   if (kind === "Checkbox" || kind === "Radio") {
     const state = question.places[place]?.state ?? options[0]?.value ?? "Yes";
-    const says = kind === "Radio" ? (options.find((one) => one.value === state)?.label ?? state) : "";
+    const says = isChoice(question) ? (options.find((one) => one.value === state)?.label ?? state) : "";
     return (
       <input
         {...shared}
@@ -96,12 +97,13 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
       </select>
     );
   }
-  const text = value[0] ?? "";
-  const change = (next: string) => answer(name, next ? [limit ? [...next].slice(0, limit).join("") : next] : []);
+  // A list that takes other answers too shows words, but may stand for codes.
+  const text = options.find((one) => one.value === value[0])?.label ?? value[0] ?? "";
+  const change = (next: string) => answer(name, next ? [options.find((one) => one.label === next)?.value ?? (limit ? [...next].slice(0, limit).join("") : next)] : []);
   if (kind === "Paragraph") return <textarea {...shared} dir="auto" value={text} onChange={(event) => change(event.currentTarget.value)} />;
   return (
     <>
-      <input {...shared} type={secret ? "password" : "text"} dir={comb ? undefined : "auto"} data-comb={comb || undefined} autoComplete="off" spellCheck={false} list={kind === "Dropdown" ? list : undefined} value={text} onChange={(event) => change(event.currentTarget.value)} />
+      <input {...shared} type={secret ? "password" : "text"} dir={comb ? undefined : "auto"} autoComplete="off" spellCheck={false} list={kind === "Dropdown" ? list : undefined} value={text} onChange={(event) => change(event.currentTarget.value)} />
       {kind === "Dropdown" ? (
         <datalist id={list}>
           {options.map((one) => (

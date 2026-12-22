@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { collect, type Said, titleOf, toCsv } from "./table";
+import { collect, copiesIn, type Said, tally, titleOf, toCsv } from "./table";
 
 const field = (name: string, more: Partial<Said> = {}): Said => ({ name, label: "", kind: "Text", value: [], options: [], required: false, ...more });
 const words = { yes: "Yes", no: "No", signed: "Signed" };
@@ -24,6 +24,24 @@ it("puts questions that only some forms have where they belong", () => {
   expect(table.rows[0].missing).toBe(1);
   // Phone numbers and minus signs are no formulas.
   expect(toCsv(table, { file: "File" })).toContain("Otto,+49 (30) 123,Ulm");
+});
+
+it("counts every answer of a list that takes several", () => {
+  const options = ["Mon", "Tue", "Wed"].map((label, at) => ({ value: String(at), label }));
+  const days = (id: number, ...value: string[]) => ({ id, file: `${id}.pdf`, fields: [field("Days", { kind: "List", options, value })] });
+  const table = collect([days(1, "0", "2"), days(2, "2"), days(3)], words);
+  expect(table.rows.map((row) => row.cells[0].text)).toEqual(["Mon; Wed", "Wed", ""]);
+  expect(tally(table, 0)).toEqual([
+    { text: "Mon", count: 1 },
+    { text: "Tue", count: 0 },
+    { text: "Wed", count: 2 },
+  ]);
+});
+
+it("keeps both answers when a form uses a name twice", () => {
+  const given = (name: string, ...value: string[]) => field(name, { value });
+  const copies = copiesIn([given("Name", "Ida"), given("Town", "Ulm"), field("Email"), field("Day"), given("Town", "Ulm"), given("Name", "Quill")]);
+  expect(copies.map((copy) => copy.map((one) => one.value))).toEqual([[["Ida", "Quill"], ["Ulm"], [], []]]);
 });
 
 it("quotes what would break a table", () => {

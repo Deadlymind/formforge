@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { plural, t } from "@/i18n";
-import { readableSize, readKey, removeKey, toast, writeKey } from "@/kit";
+import { readableSize, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { type Drawer, drawerOf } from "@/lib/files";
 import { saved } from "@/lib/handoff";
 import { useLocale } from "@/use-locale";
@@ -26,21 +26,18 @@ export function Kept() {
   useLocale();
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const look = useCallback(async () => {
-    const found = await Promise.all(saved.map(async (key) => ({ key, value: await readKey(key).catch(() => undefined) })));
-    setEntries(found.filter((one) => one.value !== undefined));
+    const found = (await Promise.all(saved.map(async (key) => ({ key, value: await readKey(key).catch(() => undefined) })))).filter((one) => one.value !== undefined);
+    setEntries(found);
+    return found;
   }, []);
   useEffect(() => void look(), [look]);
 
   const clear = async () => {
     const before = entries ?? [];
-    await Promise.all(saved.map((key) => removeKey(key).catch(() => undefined)));
-    await look();
-    toast(t("The saved work is cleared."), {
-      action: {
-        label: t("Undo"),
-        onClick: () => void Promise.all(before.map(({ key, value }) => writeKey(key, value))).then(look),
-      },
-    });
+    await removeKeys(saved).catch(() => undefined);
+    if ((await look()).length) return;
+    const restore = () => writeKeys(before.map(({ key, value }) => [key, value])).then(look, look);
+    toast(t("The saved work is cleared."), { action: { label: t("Undo"), onClick: () => void restore() } });
   };
   const lines = entries?.flatMap(described) ?? [];
   return (

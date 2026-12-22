@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appOf, apps, besidesOf, groups, kindsOf, originOf, takersOf } from "./apps";
 import { readLetter, readTicket } from "./handoff";
-import { back, begin, change, forward } from "./history";
+import { amend, back, begin, change, forward } from "./history";
 import { accepts } from "./intake";
 import { Keeper, type News, type Shelf } from "./keep";
 import { matches, printed, type Stroke } from "./keys";
@@ -86,6 +86,12 @@ describe("undo and redo", () => {
     expect(line.past).toEqual([0]);
     line = change(line, 6, 5000, "move");
     expect(line.past).toEqual([0, 5]);
+  });
+  it("lets a part change without a step", () => {
+    const line = back(change(change(begin(1), 2, 0), 3, 5000));
+    const moved = amend(line, 20);
+    expect([moved.now, moved.past, moved.future]).toEqual([20, [1], [3]]);
+    expect(amend(line, 2)).toBe(line);
   });
   it("keeps a limited number of steps", () => {
     let line = begin(0);
@@ -242,6 +248,8 @@ describe("files", () => {
     expect(fileName('Q3: "plan" / draft', "pdf")).toBe("Q3 plan draft.pdf");
     expect(fileName("  ...  ", ".png")).toBe("untitled.png");
     expect(fileName("مرحبا", "svg")).toBe("مرحبا.svg");
+    expect(fileName("Take 1.WAV", "wav")).toBe("Take 1.wav");
+    expect(fileName("notes.txt", "pdf")).toBe("notes.txt.pdf");
     expect(fileName("a".repeat(300), "txt").length).toBeLessThan(90);
   });
 });

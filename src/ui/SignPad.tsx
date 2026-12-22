@@ -23,6 +23,8 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
   const [typing, setTyping] = useState(!!value && "typed" in value);
   const [live, setLive] = useState("");
   const stroke = useRef<InkPoint[]>([]);
+  /** The finger or the pen that draws. A hand that touches the pad meanwhile leaves nothing on it. */
+  const hand = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const [shape, setShape] = useState(aspect);
   const height = Math.round(1000 / shape);
@@ -54,8 +56,8 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
     t: event.timeStamp,
     ...(event.pointerType === "pen" && event.pressure ? { p: event.pressure } : {}),
   });
-  const lift = () => {
-    if (!stroke.current.length) return;
+  const lift = (event: { pointerId: number }) => {
+    if (!stroke.current.length || event.pointerId !== hand.current) return;
     const ink = outline(stroke.current);
     stroke.current = [];
     setLive("");
@@ -85,14 +87,15 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
           aria-label={path ? t("{label}: signed", { label }) : t("{label}: empty", { label })}
           style={{ "--aspect": aspect } as React.CSSProperties}
           onPointerDown={(event) => {
-            if (event.button !== 0) return;
+            if (event.button !== 0 || stroke.current.length) return;
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
+            hand.current = event.pointerId;
             stroke.current = [pointOf(event.nativeEvent, event.currentTarget.getBoundingClientRect())];
             setLive(outline(stroke.current));
           }}
           onPointerMove={(event) => {
-            if (!stroke.current.length) return;
+            if (!stroke.current.length || event.pointerId !== hand.current) return;
             const box = event.currentTarget.getBoundingClientRect();
             const steps = event.nativeEvent.getCoalescedEvents?.() ?? [];
             for (const step of steps.length ? steps : [event.nativeEvent]) stroke.current.push(pointOf(step, box));

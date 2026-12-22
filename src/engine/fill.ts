@@ -31,6 +31,7 @@ import { isWestern, type Pen, plainPen } from "./text";
 
 /** A drawn signature as a path on a pad 1000 wide and `height` tall, or a name that was typed. */
 export type Signature = { path: string; height: number } | { typed: string };
+/** By the key of a field, which is its name unless there are several of that name. */
 export type Answers = Readonly<Record<string, readonly string[]>>;
 export type FillOptions = {
   answers: Answers;
@@ -142,10 +143,10 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
   const signed: FormField[] = [];
 
   for (const field of fields) {
-    const { dict, kind, name } = field;
+    const { dict, kind, key: own } = field;
     if (kind === "Button") continue;
     if (kind === "Signature") {
-      const signature = signatures[name];
+      const signature = signatures[own];
       if (!signature || field.value.length) continue;
       for (const place of field.places) {
         const page = pages[place.page];
@@ -155,7 +156,7 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
       signed.push(field);
       continue;
     }
-    const answer = answers[name] ?? field.value;
+    const answer = answers[own] ?? field.value;
     const changed = !same(answer, field.value);
     if (kind === "Checkbox" || kind === "Radio") {
       if (!changed) continue;
@@ -214,6 +215,10 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
     }
     for (const at of drop.reverse()) annotations.remove(at);
   }
-  if (flatten) doc.catalog.delete(key("AcroForm"));
+  if (flatten) {
+    // The answers are on the paper now. Nothing is left of the fields, not even what they kept out of sight.
+    for (const { ref, places } of fields) for (const one of [ref, ...places.map((place) => place.ref)]) if (one) doc.context.delete(one);
+    doc.catalog.delete(key("AcroForm"));
+  }
   return doc.save({ updateFieldAppearances: false });
 }

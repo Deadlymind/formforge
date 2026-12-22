@@ -16,7 +16,7 @@ export async function fillCopies(form: { bytes: Uint8Array; composed: Composed }
       const said = person.says[ask as keyof Answered["says"]];
       const field = fields.find((one) => one.name === keyOf(name));
       if (!said || !field || ask === "signature") continue;
-      answers[field.name] = [ask === "choice" ? field.options[person.choice % field.options.length].value : ask === "consent" ? field.options[0].value : said];
+      answers[field.key] = [ask === "choice" ? field.options[person.choice % field.options.length].value : ask === "consent" ? field.options[0].value : said];
     }
     const signatures = asked.signature && person.says.signature ? { [keyOf(asked.signature)]: { typed: person.name } } : undefined;
     const bytes = await fillPdf(form.bytes, { answers, signatures, signedText: t("Signed"), pen: browserPen });

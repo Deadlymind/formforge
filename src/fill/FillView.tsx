@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import type { Signature } from "@/engine/fill";
 import { PdfInputError } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
+import { isChoice } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
 import { type History, save, SendMenu, toast, useCommands } from "@/kit";
 import { marked } from "@/lib/naming";
@@ -42,6 +43,7 @@ function FillSheet({ form, page, width, ...rest }: SheetProps) {
                 key={idOf(question, at)}
                 className="fill-field"
                 data-kind={question.kind}
+                data-comb={comb > 0 || undefined}
                 data-done={isAnswered(question, rest.answering) || undefined}
                 style={
                   {
@@ -70,16 +72,20 @@ function FillList({ form, ...rest }: Omit<SheetProps, "page" | "width">) {
   return (
     <ol className="fill-list" data-user-content="">
       {form.questions.map((question) => (
-        <li key={question.name} data-missing={(rest.strict && isMissing(question, rest.answering)) || undefined}>
-          {question.kind === "Radio" ? (
+        <li key={question.key} data-missing={(rest.strict && isMissing(question, rest.answering)) || undefined}>
+          {isChoice(question) ? (
             <fieldset disabled={question.readOnly}>
               <legend>{question.required ? `${question.title} *` : question.title}</legend>
-              {question.places.map((place, at) => (
-                <label key={idOf(question, at)} className="tick">
-                  <FieldInput question={question} place={at} {...rest} />
-                  <span>{question.options.find((one) => one.value === place.state)?.label ?? place.state}</span>
-                </label>
-              ))}
+              {question.options.map(({ value, label }) => {
+                // An answer may stand on several pages, but is asked for once.
+                const at = question.places.findIndex((one) => one.state === value);
+                return at < 0 ? null : (
+                  <label key={value} className="tick">
+                    <FieldInput question={question} place={at} {...rest} />
+                    <span>{label}</span>
+                  </label>
+                );
+              })}
             </fieldset>
           ) : question.kind === "Checkbox" ? (
             <label className="tick">
@@ -318,8 +324,8 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, a
         <SignDialog
           title={signing.title}
           aspect={(place.rect.w * signedPage.width) / Math.max(1, place.rect.h * signedPage.height)}
-          value={answering.signatures[signing.name]}
-          onSign={(signature) => signed(signing.name, signature)}
+          value={answering.signatures[signing.key]}
+          onSign={(signature) => signed(signing.key, signature)}
           onClose={() => {
             const field = document.getElementById(idOf(signing));
             setSigning(null);

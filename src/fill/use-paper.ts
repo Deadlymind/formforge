@@ -8,7 +8,6 @@ import { toast, useDraft, useHistory } from "@/kit";
 import { fileOf, type Stored, useFile } from "@/lib/files";
 import { take } from "@/lib/handoff";
 import { newId } from "@/lib/id";
-import { useSettled } from "@/lib/settled";
 import type { Safe } from "@/ui/SavedNote";
 import { type Answering, nothing } from "./form";
 
@@ -29,7 +28,7 @@ export function usePaper(lang: string) {
   const [opened, setOpened] = useState("");
   const [earlier, setEarlier] = useState<Filled | null>(null);
   const [failed, setFailed] = useState(false);
-  const answers = useSettled(useHistory<Answering>(nothing), "cleared");
+  const answers = useHistory<Answering>(nothing);
   const { value, set, reset, undo } = answers;
   const isTouched = answers.canUndo || answers.canRedo || !isBlank(value);
   const present = useRef({ paper, value, opened });

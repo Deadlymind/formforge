@@ -10,7 +10,6 @@ import { fileOf, type Stored, useFile } from "@/lib/files";
 import { take } from "@/lib/handoff";
 import { newId } from "@/lib/id";
 import { closePages } from "@/lib/pdfjs";
-import { useSettled } from "@/lib/settled";
 import { kindNames } from "@/lib/words";
 import type { Safe } from "@/ui/SavedNote";
 import { type Base, baseOf, type Form, lift, openFile, pdfName, type Project } from "./project";
@@ -55,7 +54,7 @@ const storedFrom = ({ id, name, base, example: spoken }: Project): Stored => ({ 
 
 export function useProject(lang: string, looking: boolean, onOpen: (opened: Opened) => void) {
   const [project, setProject] = useState<Project | null>(null);
-  const form = useSettled(useHistory<Form>(empty), "taken");
+  const form = useHistory<Form>(empty);
   /** The name of what is being opened. */
   const [opening, setOpening] = useState<string | null>("");
   const [failed, setFailed] = useState(false);

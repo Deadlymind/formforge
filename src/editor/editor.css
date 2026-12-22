@@ -261,6 +261,12 @@
 .desk-note strong {
   margin-inline-end: 0.6em;
 }
+/* Fingers have no Shift key. */
+@media (hover: none) {
+  .for-keys {
+    display: none;
+  }
+}
 .desk-note-pencil {
   background: linear-gradient(var(--pencil-wash) 0 100%) var(--ground);
 }

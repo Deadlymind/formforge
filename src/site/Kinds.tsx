@@ -74,12 +74,9 @@ export function Kinds() {
       <li>
         <h3>One box for each character</h3>
         <p>For numbers of a known length, such as a postcode. It is a text field with a character limit.</p>
-        <fieldset className="kind-comb" aria-label={t("Entry number")}>
-          {["0", "4", "1", ""].map((digit, at) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: four boxes that never move
-            <input key={at} defaultValue={digit} maxLength={1} inputMode="numeric" aria-label={t("Character {number}", { number: at + 1 })} />
-          ))}
-        </fieldset>
+        <span className="kind-comb">
+          <input defaultValue="041" maxLength={4} inputMode="numeric" autoComplete="off" aria-label={t("Entry number")} />
+        </span>
       </li>
       <li>
         <h3>Signature</h3>

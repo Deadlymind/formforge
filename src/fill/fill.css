@@ -61,26 +61,47 @@
 .fill-field > select:is([multiple], [size]) {
   padding-inline: 0;
 }
-.fill-field > input[data-comb] {
-  /* One letter in each box: the gap after a letter fills up the rest of it. */
-  padding-inline: calc(var(--pt) * (var(--comb) - var(--letter) * 0.6) / 2) 0;
-  --voice: "Courier New", Courier, monospace;
-  font-family: var(--voice);
-  letter-spacing: calc(var(--pt) * (var(--comb) - var(--letter) * 0.6));
-  text-align: left;
+/* One letter in each box: the gap after a letter fills up the rest of it. The last
+   gap ends outside the field, or all letters would move as the last one is typed.
+   So the field itself draws the frame here, and its input is wider than that. */
+.fill-field[data-comb] {
+  --gap: calc(var(--pt) * (var(--comb) - var(--letter) * 0.6));
+  overflow: clip;
+  border: 1px solid rgb(22 64 47 / 0.5);
+  background-color: rgb(190 222 196 / 0.45);
 }
-.fill-field > :is(input, textarea, select, button):focus-visible {
+.fill-field[data-comb][data-done] {
+  background-color: rgb(255 255 255 / 0.4);
+}
+.fill-field[data-comb]:has(:disabled) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.fill-field > :is(input, textarea, select, button):focus-visible,
+.fill-field[data-comb]:focus-within {
   outline: 2.5px solid #16402f;
   outline-offset: 1px;
   background-color: #fff;
 }
-.fill-field > :is([aria-invalid="true"], [data-missing="true"]) {
+.fill-field > :is([aria-invalid="true"], [data-missing="true"]),
+.fill-field[data-comb]:has([aria-invalid="true"]) {
   border: 2px solid #b3261e;
 }
 .fill-field > :disabled {
   border-color: transparent;
   background-color: transparent;
   opacity: 1;
+}
+.fill-field[data-comb] > input {
+  --voice: "Courier New", Courier, monospace;
+  width: calc(100% + var(--gap));
+  padding: 0 0 0 calc(var(--gap) / 2);
+  border: 0;
+  outline: 0;
+  background: none;
+  font-family: var(--voice);
+  letter-spacing: var(--gap);
+  text-align: left;
 }
 .fill-field > :is(input[type="checkbox"], input[type="radio"]) {
   padding: 0;

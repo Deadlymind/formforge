@@ -29,7 +29,7 @@ export function FileMenu({ name, title, actions }: { name: string; title: string
     return () => window.removeEventListener("resize", close);
   }, []);
   return (
-    <div className="file-cell">
+    <div className="file-cell" style={{ "--letters": name.length } as React.CSSProperties}>
       <button ref={button} type="button" popoverTarget={id} className="file-button">
         <span dir="auto" data-user-content="">
           {name}

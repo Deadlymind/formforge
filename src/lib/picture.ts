@@ -1,8 +1,7 @@
 // Turns a photo or a scan into a page to put fields on: upright, on white paper
 // and no larger than it has to be.
-import { picturePdf, type SeenWord } from "@/engine/issue";
+import type { SeenWord } from "@/engine/issue";
 import { PdfInputError } from "@/engine/model";
-import { readScan } from "./finder";
 
 const mostPixels = 2200;
 export const pictureTypes = ".png,.jpg,.jpeg,.webp";
@@ -16,6 +15,7 @@ const jpegOf = async (canvas: HTMLCanvasElement): Promise<Uint8Array> => {
 
 /** A canvas with a page on it as a PDF. The long side becomes as long as a sheet of A4. */
 export async function canvasPdf(canvas: HTMLCanvasElement, options: { angle?: number; words?: readonly SeenWord[]; width?: number } = {}): Promise<Uint8Array> {
+  const { picturePdf } = await import("@/engine/issue");
   const scale = options.width ? options.width / canvas.width : 842 / Math.max(canvas.width, canvas.height);
   return picturePdf(await jpegOf(canvas), { width: canvas.width * scale, height: canvas.height * scale }, options);
 }
@@ -40,6 +40,7 @@ export async function pictureToPdf(file: File): Promise<Uint8Array> {
   picture.close();
   try {
     const wide = (842 * canvas.width) / Math.max(canvas.width, canvas.height);
+    const { readScan } = await import("./finder");
     // A page that lies askew is put straight, or its fields would not fit its lines.
     const { angle } = await readScan(context.getImageData(0, 0, canvas.width, canvas.height), wide);
     return await canvasPdf(canvas, { angle });

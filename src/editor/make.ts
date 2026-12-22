@@ -42,22 +42,25 @@ export function anotherButton(button: Control, around: Around): Control {
   return { ...makeField("Radio", button.page, around, place, button), ...place };
 }
 
-/** Copies stand a little lower. Buttons of a question that is copied as a whole get a new question. */
-export function copied(chosen: readonly Control[], { controls, reserved, pages }: Around, page?: number): Control[] {
+/**
+ * Copies stand a little lower. Buttons of a question that is copied as a whole get
+ * a new question. `from` are the pages that the originals were on.
+ */
+export function copied(chosen: readonly Control[], { controls, reserved, pages }: Around, page?: number, from = pages): Control[] {
   const made: Control[] = [];
   const questions = new Map<string, string>();
   const ids = new Set(chosen.map((one) => one.id));
   for (const one of chosen) {
     const all = [...controls, ...made];
-    const size = page === undefined ? one : transfer(one, page, pages);
+    const size = page === undefined ? one : transfer(one, page, pages, from);
     const g = pages[size.page];
-    const shift = page === undefined || page === one.page ? toPercent({ x: 12, y: 14, w: 0, h: 0 }, g) : { x: 0, y: 0 };
+    const shift = page === undefined || (page === one.page && from === pages) ? toPercent({ x: 12, y: 14, w: 0, h: 0 }, g) : { x: 0, y: 0 };
     const place = constrain({ x: size.x + shift.x, y: size.y + shift.y, w: size.w, h: size.h }, g);
     const base = { ...size, ...place, id: nextId(all) };
     if (!isField(one)) made.push(base);
     else if (one.kind === "Radio") {
-      const whole = controls.filter((other) => other.kind === "Radio" && other.name === one.name).every((other) => ids.has(other.id));
-      if (whole && chosen.length > 1) {
+      const group = controls.filter((other) => other.kind === "Radio" && other.name === one.name);
+      if (group.every((other) => ids.has(other.id)) && (chosen.length > 1 || !group.length)) {
         const name = questions.get(one.name) ?? unique(one.name, all, reserved);
         questions.set(one.name, name);
         made.push({ ...base, name });

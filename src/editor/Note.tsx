@@ -23,7 +23,7 @@ export function Note({ tool, release, find, looking, begun, page, take, rubOut }
       <div className="desk-note">
         <p role="status">
           <strong>{t(kindLook[tool].title)}</strong>
-          <span>Draw a box on the page, or press where it should go. Hold Shift to add several.</span>
+          <span>Draw a box on the page, or press where it should go.</span> <span className="for-keys">Hold Shift to add several.</span>
         </p>
         <button type="button" className="btn btn-small" onClick={release}>
           Put the tool away

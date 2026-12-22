@@ -25,6 +25,8 @@ const reach = 6;
 const shaky = 4;
 /** Fields that are smaller than this have one corner to pull at, or the corners would hide them. */
 const small = 34;
+/** On fields that are lower or narrower than this the corners would lie on each other. Two of them are enough. */
+const tight = 26;
 
 type Props = {
   base: Base;
@@ -85,8 +87,20 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
       event.preventDefault();
       cancel.current();
     };
+    // A second finger comes to zoom. Then nothing is dragged any more, or the field
+    // below the first one would move along.
+    const finger = (event: PointerEvent) => {
+      tapped.current = null;
+      if (event.isPrimary) return;
+      if (grip.current) cancel.current();
+      if (event.target instanceof Node && sheet.current?.contains(event.target)) event.stopPropagation();
+    };
     window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", finger, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", finger, true);
+    };
   }, []);
 
   const hold = (event: ReactPointerEvent, next: Grip) => {
@@ -207,6 +221,7 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
           const isChosen = chosen.includes(control.id);
           const box = toPoints(control, g);
           const isSmall = Math.min(box.w, box.h) * scale < small && box.w * scale < 2 * small;
+          const isTight = Math.min(box.w, box.h) * scale < tight;
           const name = control.kind === "Label" ? control.value.replace(/\s+/g, " ").slice(0, 60) : control.kind === "Radio" ? `${control.name}: ${control.choices}` : control.name;
           return (
             <div key={control.id} className="field" data-kind={control.kind} data-chosen={isChosen || undefined} data-outline={control.outline || undefined} style={{ left: `${control.x}%`, top: `${control.y}%`, width: `${control.w}%`, height: `${control.h}%` }}>
@@ -230,7 +245,7 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
               {control.required ? <span className="field-needed" aria-hidden="true" /> : null}
               {only?.id === control.id && !tool
                 ? handles
-                    .filter((handle) => (isSmall ? handle === "se" : handle.length === 2 || (!isTick(control) && (handle === "e" || handle === "w" ? box.h * scale > small : box.w * scale > 60))))
+                    .filter((handle) => (isSmall ? handle === "se" : isTight ? handle === "nw" || handle === "se" : handle.length === 2 || (!isTick(control) && (handle === "e" || handle === "w" ? box.h * scale > small : box.w * scale > 60))))
                     .map((handle) => (
                       <span
                         key={handle}

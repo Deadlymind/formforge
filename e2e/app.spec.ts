@@ -394,6 +394,18 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Line up on the left" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "5 fields on this form" })).toBeVisible();
+
+    // What was copied can be put into another file, in the same size.
+    await field.click();
+    const size = await w.inputValue();
+    await page.keyboard.press("ControlOrMeta+c");
+    await fromMenu(page, "Start with an empty page");
+    await expect(openNow(page, "Untitled form.pdf")).toBeVisible({ timeout: 25_000 });
+    await page.locator(".work-desk").focus();
+    await page.keyboard.press("ControlOrMeta+v");
+    await inEditor(page, 1);
+    await expect(slip.getByLabel("Field name")).toHaveValue("Email address");
+    await expect(w).toHaveValue(size);
   });
 
   test("opens scans and forms from other programs, and refuses what it cannot read", async ({ page }) => {
@@ -442,6 +454,8 @@ test.describe("the editor", () => {
     await second.goto("/editor/");
     await expect(openNow(second, "page.pdf")).toBeVisible({ timeout: 25_000 });
     await inEditor(second, 3);
+    // What happens in the first second counts as part of opening, and not as work.
+    await second.waitForTimeout(1500);
     await fromMenu(second, "Start with an empty page");
     await expect(openNow(second, "Untitled form.pdf")).toBeVisible({ timeout: 25_000 });
     await second.getByRole("button", { name: "Text", exact: true }).press("Enter");
@@ -685,6 +699,17 @@ test.describe("collecting", () => {
     for (const name of await names.all()) expect(await name.evaluate((cell) => (cell.querySelector("span > :last-child")?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) <= cell.getBoundingClientRect().right)).toBe(true);
     await names.last().scrollIntoViewIfNeeded();
     await shoot(page, "app-collect-pile", true);
+
+    // Forms that someone joined into one file are taken apart again.
+    const club = await PDFDocument.create();
+    for (const name of ["Dora", "Emil"]) {
+      const [own] = await club.copyPages(await PDFDocument.load((await rowing("one.pdf", { name })).buffer), [0]);
+      club.addPage(own);
+    }
+    await pick(page, asPdf("club.pdf", await club.save()));
+    await expect(rows).toHaveCount(84, { timeout: 25_000 });
+    await expect(page.getByRole("rowheader", { name: /^club/ })).toHaveText(["club (1).pdf", "club (2).pdf"]);
+    await expect(rows.last()).toContainText("Emil");
   });
 });
 
@@ -746,6 +771,48 @@ test.describe("on a phone", () => {
     expect(problems).toEqual([]);
   });
 
+  test("moves a field with one finger and zooms with two", async ({ page }) => {
+    await page.goto("/editor/");
+    await inEditor(page, 5);
+    const line = await page.context().newCDPSession(page);
+    /** The fingers that are on the screen from now on. */
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...fingers: [number, number][]) => line.send("Input.dispatchTouchEvent", { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+    const field = page.getByRole("button", { name: /^Edit / }).first();
+    const place = () => field.evaluate((one) => one.parentElement?.style.cssText);
+    const middle = async (): Promise<[number, number]> => {
+      const box = await field.boundingBox();
+      if (!box) throw new Error("There is no field.");
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    const sheet = page.getByTestId("sheet");
+    const wide = async () => (await sheet.boundingBox())?.width ?? 0;
+    const before = { place: await place(), wide: await wide() };
+    await field.tap();
+    await expect(field).toHaveAttribute("aria-pressed", "true");
+
+    // Two fingers that part, one of them on the chosen field: the page grows, and nothing moves on it.
+    const [x, y] = await middle();
+    await touch("touchStart", [x, y]);
+    await touch("touchStart", [x, y], [x - 40, y + 120]);
+    for (const step of [1, 2, 3, 4]) await touch("touchMove", [x, y - step * 10], [x - 40, y + 120 + step * 20]);
+    await touch("touchEnd");
+    await expect.poll(wide).toBeGreaterThan(before.wide * 1.2);
+    expect(await place()).toBe(before.place);
+    await expect(field).toHaveAttribute("aria-pressed", "true");
+
+    // One finger takes the field along.
+    await page.getByRole("button", { name: "Fit", exact: true }).tap();
+    await expect.poll(wide).toBe(before.wide);
+    const [left, top] = await middle();
+    await touch("touchStart", [left, top]);
+    for (const step of [1, 2, 3, 4]) await touch("touchMove", [left - step * 8, top + step * 6]);
+    await touch("touchEnd");
+    await expect.poll(place).not.toBe(before.place);
+    await expect(field).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Undo", exact: true }).tap();
+    await expect.poll(place).toBe(before.place);
+  });
+
   test("fills in a form question by question", async ({ page }) => {
     await page.goto("/fill/");
     await expect(page.getByRole("button", { name: "As a list" })).toHaveAttribute("aria-pressed", "true", { timeout: 25_000 });
@@ -791,6 +858,12 @@ test("finds the same boxes on a page that is read from the right", async ({ page
   await expect(page.locator(".sheet-scroll")).toHaveAttribute("data-before", "");
   await shoot(page, "app-collect-arabic");
   await page.setViewportSize({ width: 1280, height: 720 });
+  // Every character stands in a box of its own, in this language too.
+  await page.goto("/guide/?lang=ar");
+  const comb = page.locator(".kind-comb input");
+  await comb.scrollIntoViewIfNeeded();
+  expect(await comb.evaluate((one) => Number.parseFloat(getComputedStyle(one).letterSpacing))).toBeGreaterThan(20);
+  await shoot(page, "app-guide-arabic");
   await page.goto("/editor/?lang=de");
   await inEditor(page, 5);
   await shoot(page, "app-editor-german");
@@ -856,7 +929,8 @@ test.describe("without a connection", () => {
   test.use({ serviceWorkers: "allow" });
   test("still finds the boxes of a scan and makes a form of them", async ({ page, context }) => {
     test.setTimeout(120_000);
-    await page.goto("/");
+    // Everything is kept as soon as the tool itself was opened once.
+    await page.goto("/editor/");
     await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 60_000 });
     await context.setOffline(true);
     await page.goto("/");

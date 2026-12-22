@@ -28,11 +28,11 @@ function questionsOf(fields: readonly FormField[]): Question[] {
     .filter((field) => field.places.length > 0);
 }
 
-export const answerTo = (question: Question, { answers }: Answering): readonly string[] => answers[question.name] ?? question.value;
-export const isAnswered = (question: Question, answering: Answering): boolean => (question.kind === "Signature" ? !!answering.signatures[question.name] : answerTo(question, answering).some((one) => one.trim() !== ""));
+export const answerTo = (question: Question, { answers }: Answering): readonly string[] => answers[question.key] ?? question.value;
+export const isAnswered = (question: Question, answering: Answering): boolean => (question.kind === "Signature" ? !!answering.signatures[question.key] : answerTo(question, answering).some((one) => one.trim() !== ""));
 /** Whether there is anything to do at a field. */
 export const isOpen = (question: Question): boolean => !question.readOnly;
 export const isMissing = (question: Question, answering: Answering): boolean => question.required && isOpen(question) && !isAnswered(question, answering);
 
 /** The mark that finds a field on the page and in the list. "No. 1" and "No 1" may stand on the same form, so nothing is left out. */
-export const idOf = (question: Question, place = 0): string => `field-${question.name.replace(/[^\p{L}\p{N}-]/gu, (letter) => `_${letter.codePointAt(0)?.toString(36)}_`)}-${place}`;
+export const idOf = (question: Question, place = 0): string => `field-${question.key.replace(/[^\p{L}\p{N}-]/gu, (letter) => `_${letter.codePointAt(0)?.toString(36)}_`)}-${place}`;
