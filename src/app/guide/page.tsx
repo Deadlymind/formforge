@@ -48,7 +48,8 @@ export default function Page() {
           </span>
           <div className="text-body">
             <h2>Set up the fields</h2>
-            <p>Give every field a name, because it becomes the heading of a column when the answers come back. Mark what is required, limit how much fits, and drag the fields in the list into the order in which the Tab key should visit them.</p>
+            <p>Give every field a name, because it becomes the heading of a column when the answers come back. On a page without any words the name is printed beside the field as well.</p>
+            <p>Mark what is required, limit how much fits, and drag the fields in the list into the order in which the Tab key should visit them.</p>
           </div>
         </li>
         <li className="text-row">

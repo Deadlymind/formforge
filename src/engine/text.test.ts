@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { expect, it } from "vitest";
-import { isRightToLeft, isWestern, measureText, wrap } from "./text";
+import { isRightToLeft, isWestern, measureText, readsFromRight, wrap } from "./text";
 import { visualOrder } from "./unseen";
 
 it("knows the widths of Helvetica without loading a font", async () => {
@@ -18,6 +18,14 @@ it("tells which texts the built-in fonts can write", () => {
   expect(isWestern("نموذج")).toBe(false);
   expect(isRightToLeft("2. الاسم")).toBe(true);
   expect(isRightToLeft("Name الاسم")).toBe(false);
+});
+
+it("tells from which side a page is read by the words on it", () => {
+  expect(readsFromRight(["الاسم", "البريد الإلكتروني", "Email"])).toBe(true);
+  expect(readsFromRight(["Name", "Email", "الاسم"], true)).toBe(false);
+  // Numbers and empty names say nothing, so the language of the visitor decides.
+  expect(readsFromRight(["", "12", "—"], true)).toBe(true);
+  expect(readsFromRight([])).toBe(false);
 });
 
 it("breaks lines between words, inside long words and between Japanese letters", () => {

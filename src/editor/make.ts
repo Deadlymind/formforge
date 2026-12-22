@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { kindNames } from "@/lib/words";
 import type { Sketch } from "./use-finder";
 
-export type Around = { controls: readonly Control[]; reserved: readonly string[]; pages: readonly Geometry[] };
+export type Around = { controls: readonly Control[]; reserved: readonly string[]; pages: readonly Geometry[]; /** Which pages have no words of their own. */ wordless: readonly boolean[] };
 export const nextId = (controls: readonly Control[]) => Math.max(0, ...controls.map((one) => one.id)) + 1;
 
 /** An answer that no button of the question has yet: "Choice 3". */
@@ -18,16 +18,16 @@ export function freeChoice(controls: readonly Control[], name: string): string {
 }
 
 /** `place` is in percent of the page. Without one the field goes where there is room. */
-export function makeField(kind: Kind, page: number, { controls, reserved, pages }: Around, place?: Rect, beside?: Control): Control {
+export function makeField(kind: Kind, page: number, { controls, reserved, pages, wordless }: Around, place?: Rect, beside?: Control): Control {
   const names = kindNames();
   const words = {
     name: kind === "Label" ? t("New text") : (names[kind] ?? kind),
     choices: kind === "Dropdown" ? `${t("First option")}\n${t("Second option")}` : kind === "Radio" ? t("Choice {number}", { number: 1 }) : undefined,
     place,
   };
-  const made = newControl(nextId(controls), page, kind, pages[page], controls, reserved, words);
+  const made: Control = { ...newControl(nextId(controls), page, kind, pages[page], controls, reserved, words), caption: kind !== "Label" && wordless[page] };
   // A button that is added next to a chosen one belongs to the same question.
-  if (kind === "Radio" && beside?.kind === "Radio") return { ...made, name: beside.name, choices: freeChoice(controls, beside.name), required: beside.required, w: beside.w, h: beside.h, outline: beside.outline };
+  if (kind === "Radio" && beside?.kind === "Radio") return { ...made, name: beside.name, choices: freeChoice(controls, beside.name), required: beside.required, w: beside.w, h: beside.h, outline: beside.outline, caption: beside.caption };
   return made;
 }
 

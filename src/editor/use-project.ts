@@ -9,6 +9,7 @@ import { toast, useDraft, useHistory } from "@/kit";
 import { take } from "@/lib/handoff";
 import { newId } from "@/lib/id";
 import { closePages } from "@/lib/pdfjs";
+import { useSettled } from "@/lib/settled";
 import { kindNames } from "@/lib/words";
 import { type Base, baseOf, type Form, lift, openFile, pdfName, type Project, type Stored } from "./project";
 
@@ -32,7 +33,7 @@ async function example(): Promise<Opened> {
 /** `looking` says whether the places that the finder saw are on the page, so that they return with the draft. */
 export function useProject(lang: string, looking: boolean, onOpen: (opened: Opened) => void) {
   const [project, setProject] = useState<Project | null>(null);
-  const form = useHistory<Form>(empty);
+  const form = useSettled(useHistory<Form>(empty), "taken");
   /** The name of what is being opened. */
   const [opening, setOpening] = useState<string | null>("");
   const [failed, setFailed] = useState(false);

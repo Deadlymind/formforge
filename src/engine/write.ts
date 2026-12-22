@@ -16,7 +16,8 @@ import {
   rotateInPlace,
 } from "pdf-lib";
 import { defaultAppearance, dress, fontBook, hex, ink, registerFont, ruled } from "./appearance";
-import { type Control, choicesOf, type Geometry, isTick, keyOf, PdfInputError, plain, toPoints, validate } from "./model";
+import { captions } from "./caption";
+import { type Control, choicesOf, type Geometry, isField, isTick, keyOf, PdfInputError, plain, toPoints, validate } from "./model";
 import { userPoint, userRect, widgetPlace } from "./page";
 import { type FormField, inspect, loadPdf, readForm } from "./read";
 import { isWestern, leading, type Pen, plainPen, wrap } from "./text";
@@ -94,13 +95,10 @@ export async function buildPdf(bytes: Uint8Array, controls: readonly Control[], 
   const groups = new Map<string, { field: PDFRadioGroup; control: Control }>();
   const touched = new Set<number>();
 
-  for (const control of controls) {
+  for (const one of [...controls.filter((other) => !isField(other)), ...captions(controls, pages, pen.measure)]) await printLabel(doc, doc.getPage(one.page), pages[one.page], one, fonts, unseen, pen);
+  for (const control of controls.filter(isField)) {
     const page = doc.getPage(control.page);
     const g = pages[control.page];
-    if (control.kind === "Label") {
-      await printLabel(doc, page, g, control, fonts, unseen, pen);
-      continue;
-    }
     touched.add(control.page);
     const name = keyOf(control.name);
     const place = { ...widgetPlace(control, g, control.outline ? 1 : 0), borderColor: control.outline ? ruled : undefined, textColor: ink, backgroundColor: undefined };

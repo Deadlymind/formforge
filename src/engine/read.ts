@@ -1,6 +1,6 @@
 // Reads the fields of a PDF form, from this app or any other: what they are
 // called, where they are, what they allow and what has been filled in.
-import { AnnotationFlags, decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, type PDFObject, PDFRawStream, PDFRef, PDFString } from "pdf-lib";
+import { AnnotationFlags, decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, type PDFObject, type PDFPage, PDFRawStream, PDFRef, PDFString } from "pdf-lib";
 import { type Align, type Geometry, maxPages, PdfInputError, type Rect, type Typeface } from "./model";
 import { geometryOf, seenRect } from "./page";
 
@@ -240,7 +240,23 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
   return { pages: shapes, fields };
 }
 
-export type Inspected = { pages: Geometry[]; /** Names that are taken. */ reserved: string[]; fields: FormField[]; /** Made by this app. */ ours: boolean };
+/** Whether there are neither words nor pictures on a page: it is empty, or nothing but ruled. */
+function isWordless(page: PDFPage): boolean {
+  const contents = page.node.lookup(key("Contents"));
+  const streams = contents instanceof PDFArray ? Array.from({ length: contents.size() }, (_, at) => contents.lookup(at)) : [contents];
+  return streams.every((one) => {
+    if (!(one instanceof PDFRawStream)) return true;
+    // This much is more than a few rules, and would take time to unpack.
+    if (one.getContentsSize() > 4000) return false;
+    try {
+      return !/\b(?:Tj|TJ|Do|BI)\b|['"]/.test(new TextDecoder("latin1").decode(decodePDFRawStream(one).decode()));
+    } catch {
+      return false;
+    }
+  });
+}
+
+export type Inspected = { pages: Geometry[]; /** Names that are taken. */ reserved: string[]; fields: FormField[]; /** Made by this app. */ ours: boolean; /** Which pages have no words on them. */ wordless: boolean[] };
 /** Checks that a PDF can take fields, and says what is already on it. */
 export function inspect(doc: PDFDocument): Inspected {
   const count = doc.getPageCount();
@@ -251,5 +267,5 @@ export function inspect(doc: PDFDocument): Inspected {
   // Forms that exist only as XFA have no fields of the usual kind. Others carry both, and the usual kind works.
   if (form?.has(key("XFA")) && !fields.length) throw new PdfInputError("Dynamic XFA forms are unsupported. Start with a regular PDF.");
   if (fields.some((field) => field.kind === "Signature" && field.value.length)) throw new PdfInputError("This PDF has been signed, and any change would break the signature. Use an unsigned copy.");
-  return { pages, fields, reserved: fields.map((field) => field.name).filter(Boolean), ours: !!form?.has(key("FormForge")) };
+  return { pages, fields, reserved: fields.map((field) => field.name).filter(Boolean), ours: !!form?.has(key("FormForge")), wordless: doc.getPages().map(isWordless) };
 }

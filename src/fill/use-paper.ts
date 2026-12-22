@@ -7,6 +7,7 @@ import { locale, t } from "@/i18n";
 import { toast, useDraft, useHistory } from "@/kit";
 import { take } from "@/lib/handoff";
 import { newId } from "@/lib/id";
+import { useSettled } from "@/lib/settled";
 import { type Answering, nothing } from "./form";
 
 export type Paper = { id: string; name: string; bytes: Uint8Array; /** Made up, for a first look, in this language. */ example?: string };
@@ -17,7 +18,7 @@ const isBlank = ({ answers, signatures }: Answering) => !Object.values(answers).
 export function usePaper(lang: string) {
   const [paper, setPaper] = useState<Paper | null>(null);
   const [failed, setFailed] = useState(false);
-  const answers = useHistory<Answering>(nothing);
+  const answers = useSettled(useHistory<Answering>(nothing), "cleared");
   const { value, set, reset, undo } = answers;
   const isTouched = answers.canUndo || answers.canRedo || !isBlank(value);
   const present = useRef({ paper, value });
@@ -109,7 +110,7 @@ export function usePaper(lang: string) {
 
   const clear = () => {
     set(nothing);
-    toast(t("All answers are cleared."), { action: { label: t("Undo"), onClick: undo } });
+    toast(t("All answers are cleared."), { id: "cleared", action: { label: t("Undo"), onClick: undo } });
   };
   return { paper, failed, answers, isBlank: isBlank(value), open, refuse, clear };
 }

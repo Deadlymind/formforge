@@ -5,10 +5,12 @@ import { Download, FilePlus2, FileUp, ListOrdered, PencilRuler, SlidersHorizonta
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Alignment, arrange, byPage, type Control, constrain, countFields, display, insert, isField, isTick, type Kind, maxFields, PdfInputError, type Problem, type Rect, readingOrder, toPercent, toPoints, transfer, validate } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
+import { readsFromRight } from "@/engine/text";
 import { type Answering, nothing } from "@/fill/form";
 import { FillView } from "@/fill/FillView";
 import { locale, plural, rtl, t } from "@/i18n";
-import { fileName, save, SendMenu, toast, useCommands, useHistory, useIntake } from "@/kit";
+import { save, SendMenu, toast, useCommands, useHistory, useIntake } from "@/kit";
+import { marked, stemOf } from "@/lib/naming";
 import { pictureTypes } from "@/lib/picture";
 import { useWide } from "@/lib/useWide";
 import { Undos, ZoomGroup } from "@/ui/BarParts";
@@ -20,7 +22,6 @@ import { FieldList } from "./FieldList";
 import { kindLook } from "./kinds";
 import { type Around, anotherButton, asKind, copied, makeField, placeAt, takeSketches } from "./make";
 import { Note } from "./Note";
-import { stemOf } from "./project";
 import { controlId, Sheet } from "./Sheet";
 import { Slip } from "./Slip";
 import { around, moved } from "./snap";
@@ -85,7 +86,9 @@ export function Editor() {
   const at = Math.min(page, Math.max(0, pages.length - 1));
   const g = pages[at];
   const reserved = base?.reserved ?? [];
-  const all: Around = { controls, reserved, pages };
+  const all: Around = { controls, reserved, pages, wordless: base?.wordless ?? [] };
+  /** Whether the page is read from the right. The names of its fields tell, whatever language the visitor speaks. */
+  const fromRight = (list: readonly Control[]) => readsFromRight(list.map((one) => one.name || one.value), rtl());
   const shown = drag ? controls.map((one) => ({ ...one, ...drag.get(one.id) })) : controls;
   const picked = shown.filter((one) => chosen.includes(one.id));
   const problem = strict ? validate(controls, reserved) : null;
@@ -135,7 +138,7 @@ export function Editor() {
   /** Adds fields, chooses them and says where they are. */
   const add = (made: readonly Control[], { name = false } = {}) => {
     if (!made.length) return;
-    put((now) => insert(now, made, rtl()));
+    put((now) => insert(now, made, fromRight([...now, ...made])));
     setChosen(made.map((one) => one.id));
     if (made.length === 1) wanted.current = made[0].id;
     if (made[0].page !== at) setPage(made[0].page);
@@ -166,7 +169,7 @@ export function Editor() {
   const takePlaces = (sketches: readonly Sketch[]) => {
     if (isFull()) return;
     const made = takeSketches(sketches.slice(0, room), all);
-    put((now) => insert(now, made, rtl()));
+    put((now) => insert(now, made, fromRight([...now, ...made])));
     if (made.length === 1) setChosen([made[0].id]);
     else {
       setChosen([]);
@@ -241,7 +244,7 @@ export function Editor() {
       setBusy(false);
     }
   };
-  const outName = fileName(`${stemOf(project?.name ?? "form")}-fillable`, "pdf", "form");
+  const outName = marked(project?.name ?? "form", t("fillable"));
   const asFile = (bytes: Uint8Array) => new File([bytes as Uint8Array<ArrayBuffer>], outName, { type: "application/pdf" });
   const hasFields = !!base && (base.kept > 0 || controls.length > 0);
   const askForField = () => toast.error(t("There is no field on this form yet. Choose a kind of field and draw it on the page."), { id: "problem" });
@@ -255,7 +258,10 @@ export function Editor() {
     if (trial || busy) return;
     if (!hasFields) return void askForField();
     const bytes = await make();
-    if (bytes) setTrial(bytes);
+    if (!bytes) return;
+    // Its Undo would change the form out of sight.
+    toast.dismiss("taken");
+    setTrial(bytes);
   };
   const send = async () => {
     const bytes = await make();
@@ -307,7 +313,7 @@ export function Editor() {
     },
     { id: "find", title: t("Find the boxes"), group: fieldGroup, run: search, when: building && !searching },
     { id: "take-all", title: t("Take them all"), group: fieldGroup, run: () => takePlaces(find.open), when: building && looking && find.open.length > 0 },
-    { id: "sort", title: t("Sort into reading order"), group: fieldGroup, run: () => put((now) => readingOrder(now, rtl())), when: building && controls.length > 1 },
+    { id: "sort", title: t("Sort into reading order"), group: fieldGroup, run: () => put((now) => readingOrder(now, fromRight(now))), when: building && controls.length > 1 },
     { id: "next-page", title: t("Next page"), group: fieldGroup, keys: "alt+pagedown", run: () => goTo(at + 1), when: building && at < pages.length - 1 },
     { id: "previous-page", title: t("Previous page"), group: fieldGroup, keys: "alt+pageup", run: () => goTo(at - 1), when: building && at > 0 },
     ...(Object.keys(kindLook) as Kind[]).map((kind) => ({ id: `add-${kind}`, title: t("Add a field: {kind}", { kind: t(kindLook[kind].title) }), group: fieldGroup, run: () => addByKey(kind), when: building })),
@@ -409,7 +415,7 @@ export function Editor() {
           choose={choose}
           goTo={(next) => setPage(next)}
           change={(next) => put(() => next)}
-          sort={() => put((now) => readingOrder(now, rtl()))}
+          sort={() => put((now) => readingOrder(now, fromRight(now)))}
         />
       </div>
 

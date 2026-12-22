@@ -95,6 +95,14 @@ describe("buildPdf", () => {
     expect(read[1].options.map((one) => one.label)).toEqual(["Тыква", "Кабачок"]);
   });
 
+  it("prints the names of fields beside them where that is wanted", async () => {
+    painted.length = 0;
+    const bytes = await buildPdf(await paper(), controls([{ kind: "Text", name: "Имя", caption: true }, { kind: "Text", name: "Город", y: 40 }]), { pen });
+    expect(painted).toEqual(["Имя"]);
+    // From now on there are words on the page.
+    expect(inspect(await loadPdf(bytes)).wordless).toEqual([false]);
+  });
+
   it("keeps fields that are there already, and refuses a name that is taken", async () => {
     const first = await buildPdf(await paper(), controls([{ kind: "Text", name: "Full name" }]));
     const { reserved } = inspect(await loadPdf(first));
@@ -154,6 +162,14 @@ describe("inspect", () => {
     const dynamic = await formWith({ xfa: true, empty: true });
     expect(() => inspect(dynamic)).toThrow("XFA");
     expect(inspect(await formWith({ xfa: true })).fields).toHaveLength(1);
+  });
+
+  it("knows the pages that have no words on them", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([300, 300]);
+    doc.addPage([300, 300]).drawRectangle({ x: 20, y: 20, width: 200, height: 2 });
+    doc.addPage([300, 300]).drawText("Rowing club");
+    expect(inspect(await loadPdf(await doc.save())).wordless).toEqual([true, true, false]);
   });
 
   it("explains what is wrong with a file", async () => {

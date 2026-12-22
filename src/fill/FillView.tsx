@@ -7,7 +7,8 @@ import type { Signature } from "@/engine/fill";
 import { PdfInputError } from "@/engine/model";
 import { browserPen } from "@/engine/paint";
 import { locale, plural, t } from "@/i18n";
-import { fileName, type History, save, SendMenu, toast, useCommands } from "@/kit";
+import { type History, save, SendMenu, toast, useCommands } from "@/kit";
+import { marked } from "@/lib/naming";
 import { PdfPage } from "@/lib/PdfPage";
 import { closePages } from "@/lib/pdfjs";
 import { useNear, useWide } from "@/lib/useWide";
@@ -18,8 +19,6 @@ import { type Answering, idOf, isAnswered, isMissing, isOpen, type OpenForm, ope
 import { FieldInput, type InputProps } from "./Inputs";
 import { SignDialog } from "./SignDialog";
 import "./fill.css";
-
-export const stemOf = (name: string) => name.replace(/\.pdf$/i, "").replace(/-(?:fillable|filled)$/i, "") || "form";
 
 type SheetProps = Omit<InputProps, "question" | "place"> & { form: OpenForm; page: number; width: number };
 function FillSheet({ form, page, width, ...rest }: SheetProps) {
@@ -187,6 +186,8 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
   const missing = questions.filter((one) => isMissing(one, answering));
   const empty = questions.filter((one) => !isAnswered(one, answering));
   const ready = !!form && !problem && form.questions.length > 0;
+  /** Nothing can be filled in here, so there is nothing to zoom, undo or count either. */
+  const isBare = !!problem || (!!form && !ready);
 
   const goTo = (question: Question | undefined) => {
     const target = question ? document.getElementById(idOf(question)) : null;
@@ -203,7 +204,7 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
     const date = new Intl.DateTimeFormat(locale(), { dateStyle: "long" }).format(new Date());
     return fillPdf(bytes, { answers: answering.answers, signatures: answering.signatures, signedText: t("Signed on {date}", { date }), flatten, pen: browserPen });
   };
-  const outName = fileName(`${stemOf(name)}-filled`, "pdf", "form");
+  const outName = marked(name, t("filled"));
   const store = async () => {
     setBusy(true);
     try {
@@ -241,16 +242,20 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
     <>
       <div className="work-bar">
         {lead}
-        <fieldset className={compact ? "work-group work-icons" : "work-group work-switch"} aria-label={t("Show the form")}>
-          {views.map(({ list, icon: Icon, title }) => (
-            <button key={title} type="button" className={compact ? "icon-btn" : undefined} aria-pressed={asList === list} title={compact ? t(title) : undefined} onClick={() => setAsList(list)}>
-              <Icon size={18} aria-hidden="true" />
-              <span className={compact ? "unseen" : undefined}>{title}</span>
-            </button>
-          ))}
-        </fieldset>
-        <Undos history={answers} />
-        {asList ? null : <ZoomGroup zoom={(scale / real) * 100} fits={zoom === null} set={setZoom} />}
+        {isBare ? null : (
+          <>
+            <fieldset className={compact ? "work-group work-icons" : "work-group work-switch"} aria-label={t("Show the form")}>
+              {views.map(({ list, icon: Icon, title }) => (
+                <button key={title} type="button" className={compact ? "icon-btn" : undefined} aria-pressed={asList === list} title={compact ? t(title) : undefined} onClick={() => setAsList(list)}>
+                  <Icon size={18} aria-hidden="true" />
+                  <span className={compact ? "unseen" : undefined}>{title}</span>
+                </button>
+              ))}
+            </fieldset>
+            <Undos history={answers} />
+            {asList ? null : <ZoomGroup zoom={(scale / real) * 100} fits={zoom === null} set={setZoom} />}
+          </>
+        )}
       </div>
       <div className="work-main">
         <p className="work-progress">{ready ? progress : null}</p>
@@ -286,23 +291,25 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, r
         ) : null}
       </div>
 
-      <aside className="work-side" aria-label={t("Before you save")}>
-        <div className="fill-progress">
-          <p role="status">{progress}</p>
-          <progress value={done} max={Math.max(1, total)} aria-label={t("Boxes filled in")} />
-        </div>
-        <button type="button" className="btn btn-small" onClick={next} disabled={!empty.length}>
-          <ChevronDown size={18} aria-hidden="true" />
-          Go to the next empty box
-        </button>
-        {form?.scripted ? <p className="note">This form works some boxes out by itself in other programs. That does not happen here, so fill them in and check the sums.</p> : null}
-        <label className="tick">
-          <input type="checkbox" checked={flatten} onChange={(event) => setFlatten(event.currentTarget.checked)} />
-          <span>Print the answers onto the page, so that nobody can change them</span>
-        </label>
-        <SendMenu like={{ name: outName, type: "application/pdf" }} make={async () => [new File([(await make()) as Uint8Array<ArrayBuffer>], outName, { type: "application/pdf" })]} className="btn btn-small" disabled={!ready || busy} />
-        {extra}
-      </aside>
+      {isBare ? null : (
+        <aside className="work-side" aria-label={t("Before you save")}>
+          <div className="fill-progress">
+            <p role="status">{progress}</p>
+            <progress value={done} max={Math.max(1, total)} aria-label={t("Boxes filled in")} />
+          </div>
+          <button type="button" className="btn btn-small" onClick={next} disabled={!empty.length}>
+            <ChevronDown size={18} aria-hidden="true" />
+            Go to the next empty box
+          </button>
+          {form?.scripted ? <p className="note">This form works some boxes out by itself in other programs. That does not happen here, so fill them in and check the sums.</p> : null}
+          <label className="tick">
+            <input type="checkbox" checked={flatten} onChange={(event) => setFlatten(event.currentTarget.checked)} />
+            <span>Print the answers onto the page, so that nobody can change them</span>
+          </label>
+          <SendMenu like={{ name: outName, type: "application/pdf" }} make={async () => [new File([(await make()) as Uint8Array<ArrayBuffer>], outName, { type: "application/pdf" })]} className="btn btn-small" disabled={!ready || busy} />
+          {extra}
+        </aside>
+      )}
 
       {signing && place && signedPage ? (
         <SignDialog

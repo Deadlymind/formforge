@@ -13,7 +13,11 @@
   padding: 9px 12px;
   border: 1px solid var(--line);
   text-align: start;
-  vertical-align: top;
+  /* A file name and the answers after it are set in two typefaces, and stand on one line. */
+  vertical-align: baseline;
+}
+.answers tbody :is(th, td) {
+  padding-block: 13px 12px;
 }
 .answers tr > :first-child {
   border-inline-start: 0;

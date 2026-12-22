@@ -36,6 +36,18 @@
   font-variation-settings: var(--printed);
   line-height: 1;
 }
+.text-number .page-box {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+}
+.text-number .page-box::before,
+.text-number .page-box::after {
+  width: 50px;
+  height: 5px;
+  margin: -2.5px -25px;
+  opacity: 1;
+}
 .text-body {
   padding: 26px 32px 32px;
 }
@@ -241,6 +253,17 @@
   .text-number {
     padding-top: 16px;
     font-size: 2.3rem;
+  }
+  .text-number .page-box {
+    width: 24px;
+    height: 24px;
+    border-width: 2.5px;
+  }
+  .text-number .page-box::before,
+  .text-number .page-box::after {
+    width: 34px;
+    height: 4px;
+    margin: -2px -17px;
   }
   .text-body {
     padding: 18px 16px 22px;

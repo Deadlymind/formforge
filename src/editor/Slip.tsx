@@ -374,6 +374,9 @@ export function Slip(props: SlipProps) {
             <Tick checked={real.every((one) => one.outline)} set={(outline) => edit(ids, (one) => (isField(one) ? { ...one, outline } : one))}>
               Border
             </Tick>
+            <Tick checked={real.every((one) => one.caption)} set={(caption) => edit(ids, (one) => (isField(one) ? { ...one, caption } : one))}>
+              Name printed on the page
+            </Tick>
           </div>
         ) : null}
         <Pages pages={pages.length} page={chosen[0].page} toPage={toPage} />
@@ -441,6 +444,9 @@ export function Slip(props: SlipProps) {
           </Tick>
           <Tick checked={control.outline} set={(outline) => edit(same, (one) => ({ ...one, outline }))}>
             Border
+          </Tick>
+          <Tick checked={!!control.caption} set={(caption) => edit(same, (one) => ({ ...one, caption }))}>
+            Name printed on the page
           </Tick>
         </div>
       </div>

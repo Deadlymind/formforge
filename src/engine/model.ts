@@ -32,6 +32,8 @@ export interface Control extends Rect {
   /** One box for every character. Needs a limit. */
   comb?: boolean;
   tooltip?: string;
+  /** Whether its name is printed beside it, for pages that have no words of their own. */
+  caption?: boolean;
 }
 
 /** The visible part of a page in points, before the page is turned. */

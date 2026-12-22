@@ -8,7 +8,7 @@ FormForge makes PDFs that people can fill in, sign and send back. It covers the 
 
 ## What it can do
 
-- **Make a form from a few ticks.** The home page is itself a form. What you tick and type there builds a real PDF form next to it, which you can sign, download or open in the editor.
+- **Make a form from a few ticks.** The home page is itself a form. What you tick and type there builds a real PDF form next to it, which you can sign, download or open in the editor. Or start with an empty page and draw the fields yourself: their names are printed beside them.
 - **Find the boxes on a page.** Open a PDF, a scan or a photo. Lines, boxes, table cells, tick boxes and round buttons are found and marked in pencil, named after the words beside them where the page has text. Take one, or all of them.
 - **Set up fields.** Text, paragraphs, tick boxes, questions with one answer, drop-down lists, signatures and printed text. Each has a name, a size in points and its own settings: required, read only, character limit, one box for each character, typeface, alignment, border, a hint and a first value. Fields snap to their neighbours, line up, copy to other pages and undo.
 - **Set the order of the Tab key** by dragging the list of fields, or have it sorted into reading order.

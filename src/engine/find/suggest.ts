@@ -2,6 +2,7 @@
 // should be called. It looks at a page the way a person does: a box with nothing
 // in it, a line with a word in front of it, a square beside a sentence.
 import { readingOrder } from "../model";
+import { isRightToLeft, readsFromRight } from "../text";
 import { along, type Box, inside, joinLines, type Line, type Marks, shared, type Word } from "./marks";
 import { german, isNeeded, nameFrom, no, signs, yes } from "./words";
 
@@ -26,8 +27,6 @@ const join = (words: readonly Word[]) =>
     .map((one) => one.text.trim())
     .filter(Boolean)
     .join(" ");
-/** Letters of the scripts that are written from right to left. */
-const leftward = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
 /** Puts the pieces of each line of text together, up to the first wide gap. In a `mirror`, other scripts run backwards. */
 export function phrases(words: readonly Word[], mirror = false): Word[] {
@@ -50,7 +49,7 @@ export function phrases(words: readonly Word[], mirror = false): Word[] {
   return lines
     .map((line) => {
       const pieces = parts.get(line) ?? [];
-      return { ...line, text: join(leftward.test(pieces.map((one) => one.text).join("")) === mirror ? pieces : pieces.reverse()) };
+      return { ...line, text: join(pieces.some((one) => isRightToLeft(one.text)) === mirror ? pieces : pieces.reverse()) };
     })
     .sort((a, b) => a.y - b.y || a.x - b.x);
 }
@@ -104,8 +103,7 @@ type Search = { marks: Marks; words: readonly Word[]; /** Places that are taken 
 /** The places to write in, in the order in which they are read. */
 export function suggest(search: Search): Found[] {
   const { marks, words, taken = [] } = search;
-  const isLeftward = words.filter((one) => leftward.test(one.text)).length > words.filter((one) => /\p{L}/u.test(one.text)).length / 2;
-  if (!isLeftward) return spot(search, false);
+  if (!readsFromRight(words.map((one) => one.text))) return spot(search, false);
   // In Arabic, words stand on the other side of their boxes. In a mirror they stand where the rules expect them.
   const { width } = marks;
   const flip = <T extends Box>(one: T): T => ({ ...one, x: width - one.x - one.w });

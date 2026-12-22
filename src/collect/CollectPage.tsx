@@ -7,6 +7,7 @@ import { locale, plural, t } from "@/i18n";
 import { copy, save, SendMenu, toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
 import { take } from "@/lib/handoff";
 import { readReplies, type Returned, type Trouble } from "@/lib/replies";
+import { useSettled } from "@/lib/settled";
 import { tableWords } from "@/lib/words";
 import { Undos } from "@/ui/BarParts";
 import { FileMenu } from "@/ui/FileMenu";
@@ -67,7 +68,7 @@ function Answers({ table, rows, remove }: { table: Table; rows: Table["rows"]; r
 
 export function CollectPage() {
   const lang = useLocale();
-  const pile = useHistory<Pile>(none);
+  const pile = useSettled(useHistory<Pile>(none), "cleared");
   const { replies, example: spoken } = pile.value;
   const isExample = !!spoken;
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -132,7 +133,7 @@ export function CollectPage() {
     set(none);
     setTroubles([]);
     void forget();
-    toast(t("The table is empty again."), { action: { label: t("Undo"), onClick: pile.undo } });
+    toast(t("The table is empty again."), { id: "cleared", action: { label: t("Undo"), onClick: pile.undo } });
   };
   const remove = (id: number) => set((now) => ({ ...now, replies: now.replies.filter((one) => one.id !== id) }));
 

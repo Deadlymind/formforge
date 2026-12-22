@@ -79,7 +79,7 @@ export function Returns({ composed, made }: { composed: Composed; made: Made | n
       setBusy(false);
     }
   };
-  const missing = rows.reduce((sum, row) => sum + row.missing, 0);
+  const missing = rows.slice(0, done).reduce((sum, row) => sum + row.missing, 0);
   const download = async () => {
     if (!current) return;
     const { toCsv } = await import("@/engine/table");
@@ -125,7 +125,7 @@ export function Returns({ composed, made }: { composed: Composed; made: Made | n
                     <tr key={row.id} data-in={at < done}>
                       {row.cells.map((cell, index) => (
                         <td key={columns[index].key} data-state={at < done ? cell.state : undefined}>
-                          {at < done ? (cell.state === "missing" ? t("missing") : cell.text) : ""}
+                          {at < done ? <span dir={cell.state === "given" ? "auto" : undefined}>{cell.state === "missing" ? t("missing") : cell.text}</span> : null}
                         </td>
                       ))}
                     </tr>

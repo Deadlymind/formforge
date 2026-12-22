@@ -11,6 +11,8 @@ export type Base = {
   pages: Geometry[];
   /** Names that are taken by fields of the PDF itself. */
   reserved: string[];
+  /** Pages without any words. New fields print their names there, or nobody would know what to write. */
+  wordless: boolean[];
   /** How many fields the PDF brings along, and how many of them could be edited here. */
   kept: number;
   adoptable: number;
@@ -31,12 +33,11 @@ export type Form = { controls: Control[]; /** Whether the fields of the PDF have
 export type Stored = { id: string; name: string; bytes: Uint8Array; example?: string };
 
 export const pdfName = (name: string) => `${name.replace(/\.(?:pdf|png|jpe?g|webp)$/i, "").trim() || "form"}.pdf`;
-export const stemOf = (name: string) => name.replace(/\.pdf$/i, "").replace(/-fillable$/i, "") || "form";
 
 export async function baseOf(bytes: Uint8Array): Promise<{ base: Base; ours: boolean }> {
   const [{ inspect, loadPdf }, { canAdopt }] = await Promise.all([import("@/engine/read"), import("@/engine/write")]);
-  const { pages, reserved, fields, ours } = inspect(await loadPdf(bytes));
-  return { base: { bytes, doc: await openPages(bytes), pages, reserved, kept: fields.length, adoptable: fields.filter(canAdopt).length }, ours };
+  const { pages, reserved, fields, ours, wordless } = inspect(await loadPdf(bytes));
+  return { base: { bytes, doc: await openPages(bytes), pages, reserved, wordless, kept: fields.length, adoptable: fields.filter(canAdopt).length }, ours };
 }
 
 /** Takes the fields of a PDF off its pages, so that they can be changed. */

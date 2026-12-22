@@ -2,7 +2,9 @@
 // The page on the desk, with its fields on it. Fields are chosen, moved, pulled
 // and drawn here. Places that the finder saw lie on it in pencil.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { captions } from "@/engine/caption";
 import { type Control, display, type Geometry, isTick, type Kind, type Rect, toPercent, toPoints } from "@/engine/model";
+import { browserPen } from "@/engine/paint";
 import { t } from "@/i18n";
 import { PdfPage } from "@/lib/PdfPage";
 import { Face } from "./Face";
@@ -192,6 +194,14 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
     >
       <PdfPage doc={base.doc} page={page} width={size.width * scale} />
       <div className="sheet-fields" data-user-content="">
+        {captions(controls, base.pages, browserPen.measure)
+          .filter((one) => one.page === page)
+          .map((one) => (
+            // The button of the field says the same to screen readers.
+            <span key={`${one.id} ${one.bold}`} className="sheet-caption" aria-hidden="true" style={{ left: `${one.x}%`, top: `${one.y}%`, width: `${one.w}%`, height: `${one.h}%` }}>
+              <Face control={one} box={toPoints(one, g)} scale={scale} />
+            </span>
+          ))}
         {here.map((control) => {
           const isChosen = chosen.includes(control.id);
           const box = toPoints(control, g);

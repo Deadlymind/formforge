@@ -44,7 +44,8 @@ export function Face({ control, box, scale }: { control: Control; box: Rect; sca
       ) : (
         <span className="face-name" data-kind={kind} style={{ fontSize: small }}>
           {kind === "Signature" ? <PenLine size={small + 3} aria-hidden="true" /> : null}
-          <span>{control.name}</span>
+          {/* A name that is printed beside its field is not needed in it as well. */}
+          {control.caption ? null : <span>{control.name}</span>}
         </span>
       )}
       {kind === "Dropdown" ? <ChevronDown className="face-arrow" size={Math.min(18, box.h * scale * 0.7)} aria-hidden="true" /> : null}

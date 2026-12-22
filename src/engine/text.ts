@@ -15,6 +15,12 @@ export const isRightToLeft = (text: string): boolean => {
   return !!letter && /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/.test(letter);
 };
 
+/** Whether most of these texts are read from the right. If there are no words in them, `otherwise` decides. */
+export const readsFromRight = (texts: readonly string[], otherwise = false): boolean => {
+  const words = texts.filter((one) => /\p{L}/u.test(one));
+  return words.length ? words.filter(isRightToLeft).length * 2 > words.length : otherwise;
+};
+
 // The widths of Helvetica, in thousandths of its size, for the letters from
 // space to tilde. Arial and its twins on every system share them.
 const regular = "278278355556556889667191333333389584278333278278556556556556556556556556556556278278584584584556 1015 667667722722667611778722278500667556833722778667778722667611722667944667667611278278278469556333556556500556556278556556222222500222833556556556556333500278556500722500500500334260334584".replace(/ /g, "");

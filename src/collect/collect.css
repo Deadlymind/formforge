@@ -26,6 +26,9 @@
   max-width: 24ch;
   overflow-wrap: anywhere;
 }
+.collect-desk .answers thead span {
+  max-width: 17ch;
+}
 .collect-desk .answers th[scope="row"],
 .collect-desk .answers thead th:first-child {
   position: sticky;
@@ -61,6 +64,7 @@
   white-space: nowrap;
 }
 .answers td[data-state="absent"] {
+  --voice: var(--sans);
   color: var(--soft);
   font-family: var(--sans);
   font-size: 0.9rem;

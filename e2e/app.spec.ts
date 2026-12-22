@@ -145,7 +145,8 @@ test.describe("the form on the home page", () => {
     await expect(page.locator(".order-paper path.paper-ink")).toHaveCount(1);
     await page.getByRole("radio", { name: "On paper", exact: true }).check();
     await page.getByLabel("Where to?").fill("the harbour office");
-    await expect(page.locator(".order-paper svg")).toContainText("the harbour office");
+    // The line may break anywhere between the words.
+    await expect(page.locator(".order-paper svg")).toContainText(/the\s*harbour\s*office/);
     await shoot(page, "app-home-signed");
     await page.getByRole("button", { name: "Open it in the editor" }).click();
     await page.waitForURL("**/editor/");
@@ -208,8 +209,11 @@ test.describe("the editor", () => {
     await inEditor(page, 6);
     await page.getByRole("button", { name: "Take them all" }).click();
     await inEditor(page, 12);
+    await expect(toasts(page)).toContainText("fields added");
     await page.keyboard.press("ControlOrMeta+z");
     await inEditor(page, 6);
+    // The message goes with it, or its own Undo would take back something else.
+    await expect(toasts(page)).not.toContainText("fields added");
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await inEditor(page, 12);
 
@@ -303,13 +307,19 @@ test.describe("the editor", () => {
     const list = page.getByRole("region", { name: "Fields in the order of the Tab key" });
     await list.getByRole("button", { name: /The captain/ }).click();
     for (let step = 0; step < 3; step += 1) await page.keyboard.press("Alt+ArrowUp");
-    expect(await visited((await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes)).toEqual(["The captain", "Name of your ship", "Are you seasick?", "Are you seasick?"]);
+    const first = (await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes;
+    expect(await visited(first)).toEqual(["The captain", "Name of your ship", "Are you seasick?", "Are you seasick?"]);
+    // Nothing was written on this page, so the names of the fields are printed beside them, as long as that is wanted.
+    expect((await printed(first)).split("\n").sort()).toEqual(["Always", "Are you seasick?", "Name of your ship", "Only on land", "The captain"]);
+    await slip.getByRole("checkbox", { name: "Name printed on the page" }).uncheck();
     const grip = list.locator("li").first().locator(".list-grip");
     const end = await list.locator("li").last().boundingBox();
     const start = await grip.boundingBox();
     if (!end || !start) throw new Error("The list is not on screen.");
     await drag(page, grip, [8, 8], [8, end.y + end.height - start.y + 4]);
-    expect(await visited((await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes)).toEqual(["Name of your ship", "Are you seasick?", "Are you seasick?", "The captain"]);
+    const second = (await saved(page, () => page.getByRole("button", { name: "Download fillable PDF" }).click())).bytes;
+    expect(await visited(second)).toEqual(["Name of your ship", "Are you seasick?", "Are you seasick?", "The captain"]);
+    expect(await printed(second)).not.toContain("The captain");
   });
 
   test("moves, pulls, copies and deletes with the mouse and the keyboard", async ({ page }) => {
@@ -502,6 +512,7 @@ test("goes back to the last form when another one cannot be filled in", async ({
   letter.addPage([300, 300]).drawRectangle({ x: 40, y: 200, width: 200, height: 26, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   await pick(page, asPdf("letter.pdf", await letter.save()));
   await expect(page.getByText(/^This PDF has no boxes to fill in\./)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
   await shoot(page, "app-fill-none");
   await page.getByRole("button", { name: "Open it in the editor" }).click();
   await page.waitForURL("**/editor/");
@@ -574,6 +585,12 @@ test.describe("on a phone", () => {
     await page.goto("/editor/");
     await inEditor(page, 5);
     await shoot(page, "app-phone-editor");
+    const wide = async () => (await page.getByTestId("sheet").boundingBox())?.width ?? 0;
+    const before = await wide();
+    await page.getByRole("button", { name: "Zoom in" }).tap();
+    await expect.poll(wide).toBeGreaterThan(before);
+    await page.getByRole("button", { name: "Fit", exact: true }).tap();
+    await expect.poll(wide).toBe(before);
     await page.getByRole("button", { name: "Take them all" }).tap();
     await inEditor(page, 12);
     for (const [tab, name] of [["Add", "add"], ["Fields", "fields"], ["Set up", "setup"]] as const) {
@@ -637,10 +654,15 @@ test("finds the same boxes on a page that is read from the right", async ({ page
   await shoot(page, "app-editor-arabic");
   await page.goto("/?lang=ar");
   await settle(page, 800);
+  // Names and numbers between the Arabic words keep the typefaces of this site.
+  const faces = await page.evaluate(() => ["h1", ".cell textarea"].map((one) => getComputedStyle(document.querySelector(one) as Element).fontFamily));
+  expect(faces[0]).toMatch(/commissioner/i);
+  expect(faces[1]).toMatch(/courier/i);
   await shoot(page, "app-home-arabic");
   await page.goto("/editor/?lang=de");
   await inEditor(page, 5);
   await shoot(page, "app-editor-german");
+  expect((await saved(page, () => page.keyboard.press("ControlOrMeta+s"))).name).toMatch(/-ausfüllbar\.pdf$/);
   expect(problems).toEqual([]);
 });
 

@@ -54,6 +54,28 @@
   color-scheme: dark;
 }
 
+/* Arabic, Urdu, Hindi and Bengali bring a font for their own letters. Latin names
+   and numbers between them, and whatever has been typed, keep the voices of this
+   site. The doubled :root outweighs the shared style sheet of the languages. */
+html:root:root:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
+  --sans: "Loadout Script", var(--font-text), "Segoe UI", system-ui, sans-serif;
+  --type: "Loadout Script", var(--font-typed), "Courier New", Courier, monospace;
+
+  & :is(body, h1, h2, h3, p, button, nav a, summary, select, input, textarea, label, a.btn, dt, dd, th, td) {
+    font-family: var(--voice, var(--sans));
+  }
+  & :is(h1, h2, h3) {
+    line-height: 1.35;
+  }
+  /* The boxes on a page are as large as in the PDF. */
+  & .fill-field > * {
+    line-height: 1.2;
+  }
+}
+:is(.typed, .cell :is(input, select, textarea), .answers td, .slip-answer, .kind-comb input, .sign-typed, .collect-sum dd) {
+  --voice: var(--type);
+}
+
 *,
 *::before,
 *::after {
@@ -163,9 +185,16 @@ p {
   background: var(--ink);
   color: var(--ground);
 }
+/* A hint is printed, not typed. */
 ::placeholder {
   color: var(--soft);
+  font-family: var(--sans);
+  font-size: 0.94em;
+  font-variation-settings: var(--slanted);
   opacity: 1;
+}
+input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 [hidden] {
   display: none !important;
@@ -205,13 +234,14 @@ p {
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
-  transition: background-color 0.14s;
 }
 .btn > svg {
   flex: none;
 }
+/* Only here, so that a button that becomes ready is readable at once. */
 .btn:hover:not(:disabled) {
   background-color: var(--ground-deep);
+  transition: background-color 0.14s;
 }
 .btn-main {
   background: var(--ink);
@@ -305,15 +335,15 @@ select:not([data-language], [multiple], [size]) {
   padding-inline-end: 1.9em;
   background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(-45deg, transparent 50%, currentcolor 50%);
   background-position:
-    right 0.98em center,
-    right 0.65em center;
-  background-size: 0.34em 0.34em;
+    right 17px center,
+    right 11px center;
+  background-size: 6px 6px;
   background-repeat: no-repeat;
 }
 [dir="rtl"] select:not([data-language], [multiple], [size]) {
   background-position:
-    left 0.65em center,
-    left 0.98em center;
+    left 11px center,
+    left 17px center;
 }
 .cell select option {
   background: var(--field);

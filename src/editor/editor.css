@@ -148,11 +148,16 @@
 }
 /* A name in another script than the page is cut at its own end, and stands beside its number all the same. */
 .list-text > * {
+  display: -webkit-box;
   justify-self: start;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.list-text > small {
+  -webkit-line-clamp: 1;
 }
 .list-text small {
   color: var(--soft);
@@ -355,14 +360,24 @@
   font: 900 max(15px, calc(var(--pt) * 13)) / 1 var(--sans);
   pointer-events: none;
 }
+/* It makes room for the corner that can be pulled. */
+.field[data-chosen] > .field-needed::before {
+  right: 9px;
+}
 .field[data-kind="Checkbox"] > .field-needed::before,
 .field[data-kind="Radio"] > .field-needed::before {
   right: auto;
   left: calc(100% + 1px);
 }
 
+/* The words that will be printed beside a field. */
+.sheet-caption {
+  position: absolute;
+  pointer-events: none;
+}
 /* What stands in a field: its name, or the text it begins with. */
 .face-name {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -378,6 +393,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The rules between the letters of a code stop at its name. */
+.face-comb + .face-name > span {
+  background: #d7eadb;
+  box-shadow: 0 0 0 2px #d7eadb;
+}
+.field[data-chosen] .face-comb + .face-name > span {
+  background: #fff;
+  box-shadow: 0 0 0 2px #fff;
 }
 .face-name[data-kind="Paragraph"] {
   padding-top: calc(var(--pt) * 3);
@@ -506,6 +530,12 @@
   font: 700 clamp(9px, calc(var(--pt) * 9), 14px) / 1.1 var(--type);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sketch[data-kind="Paragraph"] {
+  align-items: start;
+}
+.sketch[data-kind="Paragraph"] > span {
+  padding-top: calc(var(--pt) * 3);
 }
 .sketch:hover {
   border-style: solid;
@@ -776,7 +806,9 @@
   .work-build .work-main {
     position: static;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
+    gap: 0;
     padding: 0;
     border-top: 0;
     border-bottom: 1.5px solid var(--ink);
@@ -822,7 +854,7 @@
   }
   .work-build .work-strip .btn {
     flex: none;
-    max-width: 48%;
+    max-width: 56%;
   }
   .work-build .work-bar > * {
     min-height: 46px;
@@ -845,6 +877,15 @@
     order: 3;
     flex: none;
     border: 0;
+  }
+  /* Where there are no pages to turn, the page can be made larger instead. */
+  .work-build .work-bar:not(:has(.page-group)) .zoom-group {
+    order: 3;
+    display: flex;
+    border: 0;
+  }
+  .work-build .zoom-group output {
+    display: none;
   }
   .desk-area {
     flex: 1 1 0;
