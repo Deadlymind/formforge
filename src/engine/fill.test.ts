@@ -66,6 +66,24 @@ it("leaves forms from other programs intact", async () => {
   expect(cleared[0].value).toEqual([]);
 });
 
+it("reads the names of answers in UTF-8 and in Latin letters", async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage();
+  const plays = doc.getForm().createRadioGroup("Plays");
+  for (const [at, state] of ["Fl\u00c3\u00b6te", "Fl\u00f6te", "Tuba"].entries()) {
+    plays.addOptionToPage(String(at), page, { x: 50 + at * 60, y: 700 });
+    const looks = plays.acroField.getWidgets()[at].dict.lookup(PDFName.of("AP"), PDFDict).lookup(PDFName.of("N"), PDFDict);
+    const [own] = looks.keys().filter((name) => name !== PDFName.of("Off"));
+    const dot = looks.get(own);
+    looks.delete(own);
+    if (dot) looks.set(PDFName.of(state), dot);
+  }
+  plays.acroField.dict.delete(PDFName.of("Opt"));
+  const [field] = readForm(await loadPdf(await fillPdf(await doc.save(), { answers: { Plays: ["Fl\u00c3\u00b6te"] } }))).fields;
+  expect(field.options.map((one) => one.label)).toEqual(["Fl\u00f6te", "Fl\u00f6te", "Tuba"]);
+  expect(field.places.map((one) => one.dict.get(PDFName.of("AS")))).toEqual([PDFName.of("Fl\u00c3\u00b6te"), PDFName.of("Off"), PDFName.of("Off")]);
+});
+
 it("fills in boxes of which only one can be ticked", async () => {
   const doc = await PDFDocument.create();
   const page = doc.addPage();

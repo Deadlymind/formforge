@@ -282,7 +282,7 @@ export function CollectPage() {
             ) : null}
           </>
         ) : null}
-        {!progress && !rows.length ? <p className="work-wait">{looked ? t("No forms yet. Drop them here, or press Add your forms.") : t("Reading the example…")}</p> : null}
+        {!progress && !rows.length ? <p className="work-wait">{replies.length ? t("None of the forms has a gap.") : looked ? t("No forms yet. Drop them here, or press Add your forms.") : t("Reading the example…")}</p> : null}
       </div>
 
       <aside className="work-side" aria-label={t("Before you save")}>

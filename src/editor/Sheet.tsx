@@ -7,7 +7,8 @@ import { type Control, display, type Geometry, isTick, type Kind, type Rect, toP
 import { browserPen } from "@/engine/paint";
 import { t } from "@/i18n";
 import { PdfPage } from "@/lib/PdfPage";
-import { Face } from "./Face";
+import { ownTouch } from "@/ui/touch";
+import { Face, textIn } from "./Face";
 import { kindLook } from "./kinds";
 import { around, type Guides, type Handle, handles, moved, sized, spanned } from "./snap";
 import type { Base } from "./project";
@@ -37,7 +38,7 @@ type Props = {
   controls: readonly Control[];
   chosen: readonly number[];
   choose: (ids: number[]) => void;
-  /** Asked for with a double click, or by tapping a chosen field once more. */
+  /** Asked for with a double click, or with a tap or Enter on a field that is chosen already. */
   open: () => void;
   tool: Kind | null;
   /** New places for some fields while they are dragged, or nothing when it ends. */
@@ -97,7 +98,10 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
     };
     window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", finger, true);
+    // While nothing is held, a finger scrolls the desk.
+    const letGo = sheet.current ? ownTouch(sheet.current, () => !!grip.current) : undefined;
     return () => {
+      letGo?.();
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("pointerdown", finger, true);
     };
@@ -222,7 +226,9 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
           const box = toPoints(control, g);
           const isSmall = Math.min(box.w, box.h) * scale < small && box.w * scale < 2 * small;
           const isTight = Math.min(box.w, box.h) * scale < tight;
-          const name = control.kind === "Label" ? control.value.replace(/\s+/g, " ").slice(0, 60) : control.kind === "Radio" ? `${control.name}: ${control.choices}` : control.name;
+          const text = textIn(control).replace(/\s+/g, " ").trim().slice(0, 60);
+          const answer = control.kind === "Radio" ? control.choices : text;
+          const name = control.kind === "Label" ? text : answer ? `${control.name}: ${answer}` : control.name;
           return (
             <div key={control.id} className="field" data-kind={control.kind} data-chosen={isChosen || undefined} data-outline={control.outline || undefined} style={{ left: `${control.x}%`, top: `${control.y}%`, width: `${control.w}%`, height: `${control.h}%` }}>
               <button
@@ -237,7 +243,9 @@ export function Sheet({ base, page, scale, controls, chosen, choose, open, tool,
                   // Keys and fingers choose here, the mouse did it already.
                   const isTap = tapped.current === control.id;
                   tapped.current = null;
-                  if (event.detail === 0 || isTap) choose(event.shiftKey ? [...new Set([...chosen, control.id])] : [control.id]);
+                  if (event.detail !== 0 && !isTap) return;
+                  if (only?.id === control.id && !event.shiftKey) open();
+                  else choose(event.shiftKey ? [...new Set([...chosen, control.id])] : [control.id]);
                 }}
               >
                 <Face control={control} box={box} scale={scale} />

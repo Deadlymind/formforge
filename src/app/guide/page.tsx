@@ -6,6 +6,7 @@ import "@/site/text.css";
 export const metadata = pageMetadata("/guide/", "How it works · FormForge", "How a PDF becomes a form that people can fill in, sign and send back, step by step, with every kind of field and all the keys.");
 
 const keys: { does: string; keys: string[] }[] = [
+  { does: "Go to the name of the chosen field, and back", keys: ["enter"] },
   { does: "Move the chosen field by one point, or by ten", keys: ["arrowright", "shift+arrowright"] },
   { does: "Make it larger or smaller", keys: ["alt+arrowright", "alt+shift+arrowright"] },
   { does: "Undo, and do it again", keys: ["mod+z", "mod+shift+z"] },

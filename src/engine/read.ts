@@ -65,6 +65,15 @@ export const textOf = (value: PDFObject | undefined): string | undefined => {
   return undefined;
 };
 
+/** The words in the name of a ticked state. Newer programs write such names in UTF-8, others in Latin letters. */
+function wordsOf(state: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(state, (letter) => letter.charCodeAt(0)));
+  } catch {
+    return state;
+  }
+}
+
 /** The entry of a field, or the one it inherits from the group it belongs to. */
 export function inherited(dict: PDFDict, name: string): PDFObject | undefined {
   let at: PDFDict | undefined = dict;
@@ -161,7 +170,7 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
         // Names of states are often mere numbers, and the words stand in a list beside them.
         const at = widgets.findIndex((one) => one.dict === place.dict);
         place.state ??= kind === "Radio" ? String(at) : "Yes";
-        if (!options.some((one) => one.value === place.state)) options.push({ value: place.state, label: textOf(entries[at]) ?? place.state });
+        if (!options.some((one) => one.value === place.state)) options.push({ value: place.state, label: textOf(entries[at]) ?? wordsOf(place.state) });
       }
       const state = textOf(given) ?? places.map((place) => textOf(place.dict.lookup(key("AS")))).find((one) => one && one !== "Off");
       if (state && state !== "Off") value = [state];

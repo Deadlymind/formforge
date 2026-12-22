@@ -45,8 +45,9 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
   };
   if (kind === "Signature") {
     const signature = answering.signatures[name];
+    const typed = signature && "typed" in signature ? `, ${signature.typed}` : "";
     return (
-      <button type="button" id={shared.id} title={title} disabled={readOnly} data-missing={missing} className="fill-sign" aria-label={signature ? t("{label}: signed", { label: title }) : t("Sign: {label}", { label: title })} onClick={() => sign(question)}>
+      <button type="button" id={shared.id} title={title} disabled={readOnly} data-missing={missing} className="fill-sign" aria-label={signature ? `${t("{label}: signed", { label: title })}${typed}` : `${t("Sign here")}: ${title}`} onClick={() => sign(question)}>
         {signature ? (
           <SignatureInk signature={signature} />
         ) : (

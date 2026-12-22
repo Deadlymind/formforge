@@ -103,6 +103,12 @@ const serious = async (page: Page) => {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return violations.filter((found) => found.impact === "serious" || found.impact === "critical").map((found) => `${found.id}: ${found.nodes.slice(0, 3).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`).join(" | ")}`);
 };
+type Spot = [number, number];
+/** Fingers on the screen: where they come down, where they are now, and that they are gone. */
+async function fingers(page: Page): Promise<(type: "touchStart" | "touchMove" | "touchEnd", ...spots: Spot[]) => Promise<unknown>> {
+  const line = await page.context().newCDPSession(page);
+  return (type, ...spots) => line.send("Input.dispatchTouchEvent", { type, touchPoints: spots.map(([x, y], id) => ({ x, y, id })) });
+}
 /** Pulls the mouse from one point of an element to another. */
 async function drag(page: Page, target: Locator, from: [number, number], to: [number, number]): Promise<void> {
   const box = await target.boundingBox();
@@ -248,6 +254,11 @@ test.describe("the editor", () => {
     await slip.getByRole("checkbox", { name: "Required" }).check();
     await slip.getByLabel("Field name").press("Enter");
     const field = page.getByRole("button", { name: "Edit Owner of the umbrella" });
+    await expect(field).toBeFocused();
+    // The same key leads to the name again, and back to the page.
+    await page.keyboard.press("Enter");
+    await expect(slip.getByLabel("Field name")).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(field).toBeFocused();
     const left = slip.getByLabel("From the left");
     const before = Number(await left.inputValue());
@@ -495,7 +506,7 @@ test.describe("the editor", () => {
     // The boxes hold six digits and no more.
     await expect(page.getByRole("textbox", { name: "Claim number" })).toHaveValue("004217");
     await page.getByRole("radio", { name: "Was it raining?: Yes" }).check();
-    await page.getByRole("button", { name: "Sign: Signature of the owner" }).click();
+    await page.getByRole("button", { name: "Sign here: Signature of the owner" }).click();
     const dialog = page.getByRole("dialog", { name: "Signature of the owner" });
     await drag(page, dialog.locator(".sign-ink"), [60, 60], [260, 40]);
     await shoot(page, "app-sign");
@@ -553,7 +564,7 @@ test("fills in a form with the keyboard alone, and keeps it over a reload", asyn
   await expect(page.getByRole("radio", { name: "What are you bringing?: marrow" })).toBeChecked();
   await tabTo(page, page.getByRole("checkbox", { name: /I have read the rules/ }));
   await page.keyboard.press("Space");
-  await tabTo(page, page.getByRole("button", { name: "Sign: Signature" }));
+  await tabTo(page, page.getByRole("button", { name: "Sign here: Signature" }));
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Signature" });
   await tabTo(page, dialog.getByRole("button", { name: "Type it instead" }), 8);
@@ -645,9 +656,20 @@ test.describe("collecting", () => {
     const { name, bytes } = await saved(page, () => page.getByRole("button", { name: "Download the table" }).click());
     expect(name).toBe("answers.csv");
     expect(Buffer.from(bytes).toString("utf8")).toBe('\uFEFFFile,Rower,Size of boat,Can swim\r\nanna.pdf,"Anna, the elder",Four,Yes\r\nben.pdf,missing,Eight,No\r\ncleo.pdf,Cleo,missing,Yes\r\n');
-    await page.getByRole("checkbox", { name: "Only forms with gaps" }).check();
+    const onlyGaps = page.getByRole("checkbox", { name: "Only forms with gaps" });
+    await onlyGaps.check();
     await expect(rows).toHaveCount(2);
-    await page.getByRole("checkbox", { name: "Only forms with gaps" }).uncheck();
+    // Without a gap nothing is left to show, which does not mean that the table is empty.
+    for (const left of [1, 0]) {
+      await page.getByRole("button", { name: /^Remove / }).first().click();
+      await expect(rows).toHaveCount(left);
+    }
+    await expect(page.getByText("None of the forms has a gap.")).toBeVisible();
+    await onlyGaps.uncheck();
+    for (const back of [1, 2, 3]) {
+      await expect(rows).toHaveCount(back);
+      if (back < 3) await page.keyboard.press("ControlOrMeta+z");
+    }
     await page.getByRole("button", { name: "Copy the table" }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("ben.pdf\tmissing\tEight\tNo");
 
@@ -774,12 +796,10 @@ test.describe("on a phone", () => {
   test("moves a field with one finger and zooms with two", async ({ page }) => {
     await page.goto("/editor/");
     await inEditor(page, 5);
-    const line = await page.context().newCDPSession(page);
-    /** The fingers that are on the screen from now on. */
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...fingers: [number, number][]) => line.send("Input.dispatchTouchEvent", { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+    const touch = await fingers(page);
     const field = page.getByRole("button", { name: /^Edit / }).first();
     const place = () => field.evaluate((one) => one.parentElement?.style.cssText);
-    const middle = async (): Promise<[number, number]> => {
+    const middle = async (): Promise<Spot> => {
       const box = await field.boundingBox();
       if (!box) throw new Error("There is no field.");
       return [box.x + box.width / 2, box.y + box.height / 2];
@@ -800,7 +820,7 @@ test.describe("on a phone", () => {
     expect(await place()).toBe(before.place);
     await expect(field).toHaveAttribute("aria-pressed", "true");
 
-    // One finger takes the field along.
+    // One finger takes the field along. After such a quick pull the next tap still counts.
     await page.getByRole("button", { name: "Fit", exact: true }).tap();
     await expect.poll(wide).toBe(before.wide);
     const [left, top] = await middle();
@@ -810,6 +830,7 @@ test.describe("on a phone", () => {
     await expect.poll(place).not.toBe(before.place);
     await expect(field).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Undo", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Redo", exact: true })).toBeEnabled();
     await expect.poll(place).toBe(before.place);
   });
 
@@ -817,9 +838,19 @@ test.describe("on a phone", () => {
     await page.goto("/fill/");
     await expect(page.getByRole("button", { name: "As a list" })).toHaveAttribute("aria-pressed", "true", { timeout: 25_000 });
     await page.getByRole("textbox", { name: "Full name" }).fill("Ada Finch");
-    await page.getByRole("button", { name: "Sign: Signature" }).tap();
-    await shoot(page, "app-phone-sign");
+    await page.getByRole("button", { name: "Sign here: Signature" }).tap();
     const dialog = page.getByRole("dialog", { name: "Signature" });
+    const pad = await dialog.locator(".sign-ink").boundingBox();
+    if (!pad) throw new Error("There is nothing to sign on.");
+    // A signature ends in a flourish, and the button is pressed at once.
+    const touch = await fingers(page);
+    await touch("touchStart", [pad.x + 30, pad.y + 70]);
+    for (const step of [1, 2, 3, 4, 5, 6]) await touch("touchMove", [pad.x + 30 + step * 38, pad.y + 70 + (step % 2 ? -28 : 16)]);
+    await touch("touchEnd");
+    await dialog.getByRole("button", { name: "Put it on the form" }).tap();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: "Signature: signed" }).tap();
+    await shoot(page, "app-phone-sign");
     await dialog.getByRole("button", { name: "Type it instead" }).tap();
     await dialog.getByRole("textbox", { name: "Your signature" }).fill("Ada Finch");
     await dialog.getByRole("button", { name: "Put it on the form" }).tap();
@@ -886,7 +917,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await serious(page), "with a tool in hand").toEqual([]);
     await page.getByRole("button", { name: "Fill in", exact: true }).click();
     await page.getByRole("textbox", { name: "Your name" }).fill("Ida Quill");
-    await page.getByRole("button", { name: "Sign: Signature of the owner" }).click();
+    await page.getByRole("button", { name: "Sign here: Signature of the owner" }).click();
     expect(await serious(page), "while signing").toEqual([]);
     await shoot(page, `app-sign-${theme}`);
     await page.goto("/collect/");

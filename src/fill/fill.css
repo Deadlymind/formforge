@@ -164,6 +164,7 @@
 .fill-list legend {
   float: inline-start;
   width: 100%;
+  padding: 0;
   font-weight: 600;
 }
 .fill-list fieldset > .tick {

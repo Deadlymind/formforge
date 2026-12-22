@@ -5,6 +5,7 @@ import type { Signature } from "@/engine/fill";
 import { type InkPoint, outline } from "@/engine/ink";
 import { t } from "@/i18n";
 import { useLocale } from "@/use-locale";
+import { ownTouch } from "./touch";
 import "./sign-pad.css";
 
 type Props = {
@@ -41,7 +42,11 @@ export function SignPad({ value, onChange, aspect, label, autoFocus }: Props) {
       if (width && tall) setShape(width / tall);
     });
     watcher.observe(sheet);
-    return () => watcher.disconnect();
+    const letGo = ownTouch(sheet);
+    return () => {
+      watcher.disconnect();
+      letGo();
+    };
   }, [typing]);
 
   const wantsFocus = useRef(autoFocus);

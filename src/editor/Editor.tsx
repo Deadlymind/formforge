@@ -128,6 +128,11 @@ export function Editor() {
     if (unnamed.current) nameIt();
     unnamed.current = false;
   });
+  const openSlip = () => {
+    if (isPhone()) setPanel("edit");
+    // On a phone the keyboard would cover what has just been opened.
+    if (!isPhone() || hasMouse()) requestAnimationFrame(nameIt);
+  };
   const goTo = (next: number) => {
     setPage(Math.max(0, Math.min(pages.length - 1, next)));
     setChosen([]);
@@ -302,6 +307,7 @@ export function Editor() {
     { id: "duplicate", title: t("Duplicate"), group: editGroup, keys: "mod+d", run: duplicate, when: isChosen },
     { id: "delete", title: t("Delete"), group: editGroup, keys: ["delete", "backspace"], run: () => remove(), when: isChosen },
     { id: "all", title: t("Choose all fields on this page"), group: editGroup, keys: "mod+a", run: () => setChosen(controls.filter((one) => one.page === at).map((one) => one.id)), when: building && controls.length > 0, whileWriting: false },
+    { id: "name", title: t("Go to the name of the chosen field, and back"), group: editGroup, keys: "enter", when: isChosen && picked.length === 1 },
     { id: "move", title: t("Move the chosen field by one point, or by ten"), group: editGroup, keys: ["arrowright", "shift+arrowright"], when: isChosen },
     { id: "size", title: t("Make it larger or smaller"), group: editGroup, keys: ["alt+arrowright", "alt+shift+arrowright"], when: isChosen },
     {
@@ -437,7 +443,7 @@ export function Editor() {
               controls={shown}
               chosen={chosen}
               choose={setChosen}
-              open={() => (isPhone() ? setPanel("edit") : requestAnimationFrame(nameIt))}
+              open={openSlip}
               tool={tool}
               preview={setDrag}
               place={(places) => place(places)}

@@ -5,6 +5,7 @@ import { ArrowDownNarrowWide, GripVertical } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 import { type Control, countFields, isField, numbered, reorder } from "@/engine/model";
 import { plural, t } from "@/i18n";
+import { ownTouch } from "@/ui/touch";
 import { kindLook } from "./kinds";
 
 type Props = {
@@ -20,6 +21,7 @@ type Props = {
 type Drop = { /** The field that the dragged one will stand before, or nothing for the end of its page. */ before: number | null; ids: number[] };
 
 const rowOf = (id: number) => `row-${id}`;
+const gripRef = (grip: HTMLElement | null) => (grip ? ownTouch(grip) : undefined);
 
 export function FieldList({ controls, pages, page, chosen, choose, goTo, change, sort }: Props) {
   const list = useRef<HTMLDivElement>(null);
@@ -109,7 +111,7 @@ export function FieldList({ controls, pages, page, chosen, choose, goTo, change,
           ) : null}
         </button>
         {isLabel ? null : (
-          <span className="list-grip" title={t("Drag to change the order")} onPointerDown={(event) => drag(event, control)} onPointerMove={(event) => over(event, control)} onPointerUp={() => {
+          <span ref={gripRef} className="list-grip" title={t("Drag to change the order")} onPointerDown={(event) => drag(event, control)} onPointerMove={(event) => over(event, control)} onPointerUp={() => {
             if (drop) settle(drop);
             setDrop(null);
           }} onPointerCancel={() => setDrop(null)}>
