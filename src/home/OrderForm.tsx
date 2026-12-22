@@ -80,7 +80,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
     setBusy(true);
     try {
       const { base, controls } = await get();
-      await hand("editor", { name: fileName(title, "pdf", "form"), bytes: base, controls });
+      await hand("editor", { name: fileName(title, "pdf", "form"), bytes: base, controls }).catch(() => toast.error(t("This browser refuses to store anything. Download the form and open it in the editor.")));
     } catch {
       failure();
     } finally {

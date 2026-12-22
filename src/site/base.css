@@ -114,6 +114,10 @@ canvas {
   display: block;
   max-width: 100%;
 }
+/* A long name beside an icon does not squeeze it. */
+.lucide {
+  flex: none;
+}
 button,
 input,
 select,
@@ -134,10 +138,6 @@ button {
   background: none;
   padding: 0;
   text-align: inherit;
-}
-/* What all apps of Loadout share is cut from square paper here as well. */
-:is([data-kit], .key-table) :is(a, button, kbd, .k-row) {
-  border-radius: 0;
 }
 :disabled {
   cursor: not-allowed;
@@ -248,9 +248,6 @@ input:placeholder-shown {
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
-}
-.btn > svg {
-  flex: none;
 }
 /* Only here, so that a button that becomes ready is readable at once. */
 .btn:hover:not(:disabled) {

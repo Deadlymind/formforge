@@ -36,9 +36,6 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-.kind-tools button svg {
-  flex: none;
-}
 .kind-tools button:hover:not(:disabled, [aria-pressed="true"]) {
   background: var(--ground-deep);
 }
@@ -130,9 +127,6 @@
 }
 .list li[data-chosen] .list-name:focus-visible {
   outline-color: var(--ground);
-}
-.list-name svg {
-  flex: none;
 }
 .list-number {
   flex: none;
