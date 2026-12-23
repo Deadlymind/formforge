@@ -22,13 +22,17 @@ function PageLinks({ route }: { route: string }) {
   ));
 }
 
-/** Whether the names of the pages are too long for the header. The menu has them then. */
+/** Whether the names of the pages are too long for one row of the header. The menu has them then. */
 function useTight(nav: RefObject<HTMLElement | null>): boolean {
   const [tight, setTight] = useState(false);
   useEffect(() => {
     const names = nav.current;
     if (!names) return;
-    const watcher = new ResizeObserver(() => setTight(names.scrollWidth > names.clientWidth + 1));
+    const watcher = new ResizeObserver(() => {
+      // Short names may take two lines. More of them would make the row higher.
+      const high = Array.from(names.querySelectorAll("a > span:last-child"), (name) => name.getBoundingClientRect().height);
+      setTight(names.scrollWidth > names.clientWidth + 1 || Math.max(...high) > 42);
+    });
     watcher.observe(names);
     // They get longer or shorter in another language.
     for (const link of names.children) watcher.observe(link);

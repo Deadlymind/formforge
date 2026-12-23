@@ -320,7 +320,10 @@ export function Editor() {
       group: editGroup,
       keys: "escape",
       run: () => {
-        if (tool) setTool(null);
+        // An open menu closes first. It no longer does so by itself where the key has a meaning of its own.
+        const menu = document.querySelector<HTMLElement>("[popover='auto']:popover-open");
+        if (menu) menu.hidePopover();
+        else if (tool) setTool(null);
         else if (chosen.length) setChosen([]);
         else setPanel(null);
       },

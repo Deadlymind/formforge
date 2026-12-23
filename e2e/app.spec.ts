@@ -476,6 +476,13 @@ test.describe("the editor", () => {
     await expect(page.getByRole("heading", { name: "5 fields chosen" })).toBeVisible();
     await shoot(page, "app-editor-several");
     await page.getByRole("button", { name: "Line up on the left" }).click();
+    // Escape closes an open menu first, and lets go of the fields the next time.
+    const menu = page.locator(".file-menu");
+    await page.locator(".file-button").click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole("heading", { name: "5 fields chosen" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "5 fields on this form" })).toBeVisible();
 
