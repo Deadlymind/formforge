@@ -190,17 +190,19 @@ export function useWholeWords(): void {
     let [again, ends] = [8, 4];
     let rest: ReturnType<typeof setTimeout> | undefined;
     const widths = new WeakMap<Element, number>();
-    const watch =
-      typeof ResizeObserver === "function"
-        ? new ResizeObserver((entries) => {
-            if (!entries.some(({ target }) => Math.abs((widths.get(target) ?? target.clientWidth) - target.clientWidth) > 1)) return;
-            if (again-- > 0) soon();
-            clearTimeout(rest);
-            rest = setTimeout(() => {
-              if (ends-- > 0) soon();
-            }, 90);
-          })
-        : null;
+    let watch: ResizeObserver | null = null;
+    try {
+      watch = new ResizeObserver((entries) => {
+        if (!entries.some(({ target }) => Math.abs((widths.get(target) ?? target.clientWidth) - target.clientWidth) > 1)) return;
+        if (again-- > 0) soon();
+        clearTimeout(rest);
+        rest = setTimeout(() => {
+          if (ends-- > 0) soon();
+        }, 90);
+      });
+    } catch {
+      // This runs on every page, and no headline is worth a page. The window's own changes have to do then.
+    }
     const now = () => {
       for (const head of fit(language)) {
         widths.set(head, head.clientWidth);
