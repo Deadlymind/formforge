@@ -61,7 +61,10 @@ async function rowing(file: string, { name, boat, swims, title }: Rower = {}): P
   const swim = form.createCheckBox("Can swim");
   swim.addToPage(page, { x: 40, y: 100, width: 16, height: 16 });
   if (swims) swim.check();
-  return asPdf(file, await doc.save());
+  // Most programs leave the size of the letters to the box.
+  form.updateFieldAppearances();
+  who.acroField.setDefaultAppearance((who.acroField.getDefaultAppearance() ?? "").replace(/[\d.]+ Tf/, "0 Tf"));
+  return asPdf(file, await doc.save({ updateFieldAppearances: false }));
 }
 /** A photo of a page with two boxes and a line to write on. */
 const photo = () =>

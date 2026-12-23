@@ -265,4 +265,8 @@
   .fill-progress {
     display: none;
   }
+  /* What stands below the form comes with it. Before that it would only be pushed out of sight again. */
+  .work:has(> .work-desk > .work-wait) > .work-side {
+    display: none;
+  }
 }
