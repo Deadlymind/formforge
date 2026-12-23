@@ -887,6 +887,28 @@ test.describe("on a phone", () => {
     expect(await overflow(page)).toEqual([]);
   });
 
+  test("has the same header as every app, and a menu that is easy to read", async ({ page }) => {
+    await page.goto("/faq/");
+    await settle(page);
+    const bar = page.locator("header.top");
+    const seen = await bar.evaluate((top) =>
+      [...top.querySelectorAll<HTMLElement>("a, button, select")]
+        .filter((one) => one.getClientRects().length)
+        .map((one) => ({ name: one.getAttribute("aria-label") ?? one.textContent?.trim(), box: one.getBoundingClientRect() }))
+        .sort((a, b) => a.box.left - b.box.left)
+        .map(({ name, box }) => `${name} ${box.width >= 44 && box.height >= 40 ? "large" : `${Math.round(box.width)}x${Math.round(box.height)}`}`),
+    );
+    expect(seen).toEqual(["FormForge large", "Language large", "Toggle theme large", "Menu large", "All Loadout apps large"]);
+    await page.getByRole("button", { name: "Menu" }).tap();
+    const rows = page.locator("#page-menu a");
+    await expect(rows).toHaveText(["Editor", "Fill in", "Collect", "How it works", "FAQ", "Classic design"]);
+    // One size and one line for all of them.
+    const looks = await rows.evaluateAll((all) => all.map((one) => `${Math.round(Number.parseFloat(getComputedStyle(one).fontSize))} ${Math.round((one.lastElementChild as Element).getBoundingClientRect().left)}`));
+    expect(new Set(looks).size, looks.join(", ")).toBe(1);
+    expect(Number.parseFloat(looks[0])).toBeGreaterThanOrEqual(15);
+    await shoot(page, "app-phone-menu");
+  });
+
   test("sets a form up in the editor", async ({ page }) => {
     const problems = watch(page);
     await page.goto("/editor/");

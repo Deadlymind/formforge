@@ -169,7 +169,7 @@ a[aria-current] > .page-box::after {
   font-weight: 600;
   text-decoration: none;
 }
-.menu .page-box {
+.menu :is(.page-box, .ld-design-row > svg) {
   width: 19px;
   height: 19px;
 }
