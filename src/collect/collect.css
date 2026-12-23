@@ -50,6 +50,11 @@
 .collect-desk .answers thead span {
   max-width: 17ch;
 }
+/* A column is at least as wide as the longest word of its question. */
+html:not([lang="en"]) .collect-desk .answers thead span {
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
 .collect-desk .answers thead [data-length="line"] > span {
   min-width: 7em;
 }

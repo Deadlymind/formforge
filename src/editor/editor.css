@@ -1036,3 +1036,31 @@ html:not([lang="en"]) .slip-row.slip-pair > .btn {
     min-width: 34%;
   }
 }
+
+/* The kinds of fields, and "Build" beside "Fill in", stay whole on every screen: "Kontrollkästchen", "Выпадающий". */
+html:not([lang="en"]) .work-switch > button {
+  min-width: min-content;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+html:not([lang="en"]) .kind-tools button {
+  min-width: min-content;
+  padding-inline: 2px;
+  font-size: 0.82rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+@media (min-width: 1200px) {
+  html:not([lang="en"]) .kind-tools {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  }
+}
+@media (min-width: 700px) and (max-width: 1199px) {
+  html:not([lang="en"]) .kind-tools {
+    grid-template-columns: repeat(8, minmax(min-content, 1fr));
+  }
+  html:not([lang="en"]) .kind-tools button {
+    font-size: 0.78rem;
+  }
+}
