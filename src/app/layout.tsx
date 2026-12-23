@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Commissioner, Courier_Prime } from "next/font/google";
+import { DesignArrives } from "@/design/arrive";
 import { Arrive } from "@/kit/Arrive";
+import { hideWelcome } from "@/lib/returning";
 import { Frame } from "@/site/Frame";
 import { site } from "@/site/info";
 import { LanguageRuntime } from "./language";
@@ -33,8 +35,13 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${text.variable} ${typed.variable}`} suppressHydrationWarning>
+      <head>
+        <DesignArrives here="new" />
+      </head>
       <body>
         <Arrive />
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed text, nothing from outside goes in */}
+        <script dangerouslySetInnerHTML={{ __html: hideWelcome }} />
         <Frame>{children}</Frame>
         <LanguageRuntime />
       </body>

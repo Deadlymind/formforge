@@ -1,3 +1,4 @@
+import { DesignNote } from "@/design/DesignSwitch";
 import { pageMetadata, site } from "@/site/info";
 import { Kept } from "@/site/Kept";
 import "@/site/text.css";
@@ -28,6 +29,7 @@ export default function Page() {
           <div className="text-body">
             <h2>Unfinished work is kept in this browser</h2>
             <p>So that a closed tab loses nothing, the form you are working on is stored here, with its file and your answers, until you clear it. On a computer that you share with others, clear it before you leave. Your language and theme are remembered as well.</p>
+            <DesignNote />
             <Kept />
           </div>
         </li>

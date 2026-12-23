@@ -16,7 +16,7 @@ import { useNear, useWide } from "@/lib/useWide";
 import { Undos, ZoomGroup } from "@/ui/BarParts";
 import { real, useZoom } from "@/ui/use-zoom";
 import { useLocale } from "@/use-locale";
-import { type Answering, idOf, isAnswered, isMissing, isOpen, type OpenForm, openForm, type Question } from "./form";
+import { type Answering, fitOf, idOf, isAnswered, isCut, isMissing, isOpen, type OpenForm, openForm, type Question } from "./form";
 import { FieldInput, type InputProps } from "./Inputs";
 import { SignDialog } from "./SignDialog";
 import "./fill.css";
@@ -33,11 +33,9 @@ function FillSheet({ form, page, width, ...rest }: SheetProps) {
         {form.questions.flatMap((question) =>
           question.places.map((place, at) => {
             if (place.page !== page) return null;
-            const { rect } = place;
-            const tall = (rect.h * size.height) / 100;
-            const wide = (rect.w * size.width) / 100;
-            const letter = question.size || Math.min(12, tall * 0.68);
-            const comb = question.comb && question.limit ? wide / question.limit : 0;
+            const { rect, width: across, height: tall, border } = place;
+            const fit = fitOf(question, at, rest.answering);
+            const comb = fit?.cells ? across / fit.cells : 0;
             return (
               <div
                 key={idOf(question, at)}
@@ -51,7 +49,8 @@ function FillSheet({ form, page, width, ...rest }: SheetProps) {
                     top: `${rect.y}%`,
                     width: `${rect.w}%`,
                     height: `${rect.h}%`,
-                    "--letter": letter,
+                    "--letter": fit?.size ?? (question.size || Math.min(12, tall * 0.68)),
+                    "--edge": border + 2,
                     "--comb": comb,
                     "--face": question.typeface === "Courier" ? "var(--type)" : question.typeface === "Times" ? '"Times New Roman", serif' : "Arial, sans-serif",
                     textAlign: question.align,
@@ -193,6 +192,7 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, a
   const questions = form?.questions.filter(isOpen) ?? [];
   const needed = questions.filter((one) => one.required);
   const missing = questions.filter((one) => isMissing(one, answering));
+  const cut = questions.filter((one) => isCut(one, answering));
   const empty = questions.filter((one) => !isAnswered(one, answering));
   const ready = !!form && !problem && form.questions.length > 0;
   /** Nothing can be filled in here, so there is nothing to zoom, undo or count either. */
@@ -224,14 +224,34 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, a
       setBusy(false);
     }
   };
-  const finish = () => {
-    if (!missing.length) return void store();
+  /** What is better mended before the form goes out, with the box where that can be done. */
+  const doubts = [
+    ...(missing.length ? [{ at: missing[0], text: plural(missing.length, "{count} required box is still empty", "{count} required boxes are still empty") }] : []),
+    ...(cut.length ? [{ at: cut[0], text: t("The answer to “{name}” is too long for its box. The end of it would be cut off.", { name: cut[0].title }) }] : []),
+  ];
+  const finish = (from = 0) => {
+    const doubt = doubts[from];
+    if (!doubt) return void store();
     setStrict(true);
-    goTo(missing[0]);
-    toast.error(plural(missing.length, "{count} required box is still empty", "{count} required boxes are still empty"), { id: "missing", action: { label: t("Save it anyway"), onClick: () => void store() } });
+    goTo(doubt.at);
+    toast.error(doubt.text, { id: "missing", action: { label: t("Save it anyway"), onClick: () => finish(from + 1) } });
+  };
+  /** The answers that were about to be sent when these doubts came up. */
+  const warned = useRef<Answering | null>(null);
+  const send = async () => {
+    const [doubt] = doubts;
+    if (doubt && warned.current !== answering) {
+      warned.current = answering;
+      setStrict(true);
+      goTo(doubt.at);
+      toast.error(doubt.text, { id: "missing", description: t("To send the form as it is, choose the app once more.") });
+      // The reason has been given, so nothing more has to be said about it.
+      throw new DOMException("The form is not finished.", "AbortError");
+    }
+    return [new File([(await make()) as Uint8Array<ArrayBuffer>], outName, { type: "application/pdf" })];
   };
   useCommands([
-    { id: "save-filled", title: t("Save the filled form"), group: t("Fill in"), keys: "mod+s", run: finish, when: ready && !busy },
+    { id: "save-filled", title: t("Save the filled form"), group: t("Fill in"), keys: "mod+s", run: () => finish(), when: ready && !busy },
     { id: "next-empty", title: t("Go to the next empty box"), group: t("Fill in"), keys: "alt+n", run: next, when: empty.length > 0, whileWriting: true },
     { id: "undo", title: t("Undo"), group: t("Fill in"), keys: "mod+z", run: answers.undo, when: answers.canUndo },
     { id: "redo", title: t("Redo"), group: t("Fill in"), keys: ["mod+shift+z", "mod+y"], run: answers.redo, when: answers.canRedo },
@@ -268,7 +288,7 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, a
       </div>
       <div className="work-main">
         <p className="work-progress">{ready ? progress : null}</p>
-        <button type="button" className="btn btn-main" onClick={finish} disabled={!ready || busy}>
+        <button type="button" className="btn btn-main" onClick={() => finish()} disabled={!ready || busy}>
           <Download size={18} aria-hidden="true" />
           Save the filled form
         </button>
@@ -313,9 +333,10 @@ export function FillView({ bytes, name, answers, lead, extra, compact = false, a
           {form?.scripted ? <p className="note">This form works some boxes out by itself in other programs. That does not happen here, so fill them in and check the sums.</p> : null}
           <label className="tick">
             <input type="checkbox" checked={flatten} onChange={(event) => setFlatten(event.currentTarget.checked)} />
-            <span>Print the answers onto the page, so that nobody can change them</span>
+            <span>Print the answers onto the page</span>
           </label>
-          <SendMenu like={{ name: outName, type: "application/pdf" }} make={async () => [new File([(await make()) as Uint8Array<ArrayBuffer>], outName, { type: "application/pdf" })]} className="btn btn-small" disabled={!ready || busy} />
+          <p className="note">Such a copy has no boxes left to type in. The Collect page cannot read it.</p>
+          <SendMenu like={{ name: outName, type: "application/pdf" }} make={send} className="btn btn-small" disabled={!ready || busy} />
           {extra}
         </aside>
       )}

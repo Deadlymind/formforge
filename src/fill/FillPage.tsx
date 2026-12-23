@@ -6,6 +6,7 @@ import { toast, useCommands, useIntake } from "@/kit";
 import { hand } from "@/lib/handoff";
 import { FileMenu } from "@/ui/FileMenu";
 import { SavedNote } from "@/ui/SavedNote";
+import { useReturning } from "@/ui/use-returning";
 import { useLocale } from "@/use-locale";
 import { FillView } from "./FillView";
 import { usePaper } from "./use-paper";
@@ -14,6 +15,7 @@ import "@/ui/work.css";
 export function FillPage() {
   const lang = useLocale();
   const { paper, failed, answers, isBlank, goBack, open, accept, refuse, clear, draft } = usePaper(lang);
+  useReturning("fill", !!paper || failed, !!paper && !paper.example);
   const intake = useIntake({ accept: ".pdf", dropText: t("Drop the form to fill it in"), onFiles: ([file]) => void open(file) });
   const edit = () => {
     if (!paper) return;

@@ -135,6 +135,49 @@ it("reads the columns of a checklist as one choice for every row", () => {
   expect(new Set(found.filter((one) => one.kind === "Radio").map((one) => one.group)).size).toBe(2);
 });
 
+/** Words as they stand on a page, and what is drawn between them. */
+const page = (words: readonly (readonly [text: string, x: number, y: number, size?: number])[], draw: (marks: ReturnType<typeof noMarks>) => void) => {
+  const marks = noMarks(595, 842);
+  draw(marks);
+  return suggest({ marks, words: words.map(([text, x, y, size = 9]) => ({ text, x, y, w: measureText(text, size), h: size * 0.72 })) });
+};
+
+it("gives the buttons of a survey the answers that are printed above them", () => {
+  const heads = ["very good", "good", "fair", "poor"];
+  const [columns, rows] = [[209, 340, 415, 469], ["The room", "The teacher", "The material"]];
+  const found = page(
+    [["How was the course?", 57, 67, 13], ...heads.map((one, at) => [one, [249, 363, 432, 492][at], 92] as const), ...rows.map((one, at) => [one, 60, 109 + at * 17.5] as const), ["Would you come again?", 57, 191, 10], ["yes", 190, 191, 10], ["no", 222, 191, 10], ["perhaps", 250, 191, 10]],
+    (marks) => marks.rounds.push(...rows.flatMap((_, at) => columns.map((x) => ({ x, y: 109 + at * 17.5, w: 8, h: 8 }))), ...[178, 210, 238].map((x) => ({ x, y: 191, w: 9, h: 9 }))),
+  );
+  expect(said(found)).toEqual([...rows.flatMap((row) => heads.map((head) => `Radio ${row} ${head}`)), ...["yes", "no", "perhaps"].map((one) => `Radio Would you come again? ${one}`)]);
+  expect(new Set(found.map((one) => one.group)).size).toBe(4);
+});
+
+it("names an amount after its row, and not only after its currency", () => {
+  const rows = ["Wages", "Interest", "Rent"];
+  // Lines all around, as in a tax form with one column for amounts.
+  const ruled = page([["Line", 60, 167], ["Income", 104, 167], ["EUR", 484, 167], ...rows.flatMap((one, at) => [[`${at + 10}`, 60, 185 + at * 17.5], [one, 104, 185 + at * 17.5]] as const)], (marks) => {
+    for (const at of [161, 180, 197, 215, 233]) marks.across.push({ from: 56, to: 539, at, thick: 0.7 });
+    for (const at of [57, 101, 480, 539]) marks.down.push({ from: 161, to: 233, at, thick: 0.7 });
+  });
+  expect(said(ruled)).toEqual(rows.map((one) => `Text ${one}, EUR`));
+  // Two boxes side by side, with their heads above the first pair.
+  const paired = page([["Pounds", 384, 178], ["Pence", 474, 178], ...rows.map((one, at) => [`${at + 6} ${one}`, 50, 195 + at * 22] as const)], (marks) => {
+    for (const top of rows.map((_, at) => 189 + at * 22)) {
+      for (const at of [top, top + 18]) marks.across.push({ from: 380, to: 512, at, thick: 0.7 });
+      for (const at of [380, 470, 512]) marks.down.push({ from: top, to: top + 18, at, thick: 0.7 });
+    }
+  });
+  expect(said(paired)).toEqual(rows.flatMap((one, at) => [`Text ${at + 6} ${one}, Pounds`, `Text ${at + 6} ${one}, Pence`]));
+});
+
+it("names a blank after the words before it, even when a line ends between them", () => {
+  const found = page([["I,", 57, 96, 11], [", parent of", 249, 96, 11], [", class", 485, 96, 11], [", agree that my child may take part in the trip on 12 May.", 118, 110, 11]], (marks) => {
+    for (const [from, to, at] of [[66, 249, 105], [302, 485, 105], [57, 118, 119]]) marks.across.push({ from, to, at, thick: 0.7 });
+  });
+  expect(said(found)).toEqual(["Text I", "Text parent of", "Text class"]);
+});
+
 it("tells a form made of cells from a table with prices", () => {
   const cells = (texts: readonly string[]) => {
     const { marks } = tableOf(["", ""], ["", ""], { first: 170, wide: 170, tall: 24 });

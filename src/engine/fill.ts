@@ -4,7 +4,6 @@ import {
   concatTransformationMatrix,
   componentsToColor,
   degrees,
-  drawCheckMark,
   drawObject,
   PDFArray,
   PDFDict,
@@ -15,6 +14,7 @@ import {
   type PDFPage,
   PDFRef,
   PDFStream,
+  PDFString,
   PDFWidgetAnnotation,
   popGraphicsState,
   pushGraphicsState,
@@ -22,12 +22,14 @@ import {
   rgb,
   StandardFonts,
 } from "pdf-lib";
-import { defaultAppearance, dress, fontBook, hex, ink, isUnseen, registerFont } from "./appearance";
+import { defaultAppearance, dress, dressTick, fontBook, hex, ink, isUnseen, noteSize, registerFont } from "./appearance";
 import { inkIn } from "./ink";
 import { type Geometry, type Rect, toPoints } from "./model";
 import { geometryOf, userPoint } from "./page";
-import { type FormField, inherited, loadPdf, readForm, textOf } from "./read";
-import { isWestern, type Pen, plainPen } from "./text";
+import { type FormField, inherited, loadPdf, type Place, readForm, textOf } from "./read";
+import { type Fit, isWestern, type Pen, plainPen } from "./text";
+import { closeOff, sweep } from "./tidy";
+import { UnseenText } from "./unseen";
 
 /** A drawn signature as a path on a pad 1000 wide and `height` tall, or a name that was typed. */
 export type Signature = { path: string; height: number } | { typed: string };
@@ -48,7 +50,8 @@ const key = (name: string) => PDFName.of(name);
 export const penInk = rgb(0.08, 0.12, 0.36);
 
 /** Draws a signature into a rectangle of a page, upright for whoever looks at it. */
-export async function drawSignature(doc: PDFDocument, page: PDFPage, g: Geometry, rect: Rect, signature: Signature, pen: Pen = plainPen): Promise<void> {
+export async function drawSignature(doc: PDFDocument, page: PDFPage, g: Geometry, rect: Rect, signature: Signature, pen: Pen = plainPen, unseen?: UnseenText): Promise<void> {
+  closeOff(page);
   const box = toPoints(rect, g);
   if ("path" in signature) {
     const { x, y, scale } = inkIn(box, signature.path);
@@ -66,6 +69,7 @@ export async function drawSignature(doc: PDFDocument, page: PDFPage, g: Geometry
   const size = Math.min(22, box.h * 0.6, (box.w * 0.92) / pen.measure(text, 1, "Courier", true));
   const picture = await doc.embedPng(await pen.paint({ lines: [text], size, width: box.w, height: box.h, color: hex(penInk), typeface: "Courier", bold: true, align: "left", middle: true }));
   page.drawImage(picture, { ...userPoint(box.x, box.y + box.h, g), width: box.w, height: box.h, rotate: degrees(g.rotation) });
+  unseen?.write(page, text, { ...userPoint(box.x, box.y + box.h / 2 + size * 0.36, g), width: pen.measure(text, size, "Courier", true), size, turn: g.rotation });
 }
 
 /** The picture a widget shows right now. */
@@ -84,11 +88,16 @@ function presentLook(dict: PDFDict): PDFRef | undefined {
 const numbers = (list: unknown): number[] => (list instanceof PDFArray ? Array.from({ length: list.size() }, (_, at) => list.lookup(at)).map((one) => (one instanceof PDFNumber ? one.asNumber() : 0)) : []);
 
 /** Prints what a widget shows onto its page, exactly where a reader would show it. */
-function printWidget(page: PDFPage, dict: PDFDict): void {
+function printWidget(page: PDFPage, dict: PDFDict, form: PDFDict): void {
   const look = presentLook(dict);
   const stream = look && dict.context.lookup(look);
   const [x0, y0, x1, y1] = numbers(dict.lookup(key("Rect")));
   if (!look || !(stream instanceof PDFStream) || [x0, y0, x1, y1].some((one) => one === undefined)) return;
+  closeOff(page);
+  // As part of a page the picture has to say more about itself than as part of a field, where its fonts may come from the form.
+  stream.dict.set(key("Subtype"), key("Form"));
+  const fonts = form.get(key("DR"));
+  if (!stream.dict.has(key("Resources")) && fonts) stream.dict.set(key("Resources"), fonts);
   const box = numbers(stream.dict.lookup(key("BBox")));
   const [left, low, right, high] = box.length === 4 ? box : [0, 0, Math.abs(x1 - x0), Math.abs(y1 - y0)];
   const given = numbers(stream.dict.lookup(key("Matrix")));
@@ -117,17 +126,11 @@ function colorOf(field: FormField): RGB {
   return color && "red" in color ? color : ink;
 }
 
-/** Boxes from programs that never drew a tick get one. */
-function addTicks(doc: PDFDocument, field: FormField): void {
-  for (const { dict, state = "Yes" } of field.places) {
-    const looks = dict.lookup(key("AP"));
-    if (looks instanceof PDFDict && looks.lookup(key("N")) instanceof PDFDict) continue;
-    const widget = PDFWidgetAnnotation.fromDict(dict);
-    const { width, height } = widget.getRectangle();
-    const form = (operators: Parameters<typeof doc.context.formXObject>[0]) => doc.context.register(doc.context.formXObject(operators, { BBox: [0, 0, width, height] }));
-    const mark = drawCheckMark({ x: width / 2, y: height / 2, size: Math.min(width, height) / 2, thickness: 1.5, color: ink });
-    dict.set(key("AP"), doc.context.obj({ N: { [state]: form(mark), Off: form([]) } }));
-  }
+/** Whether a program made this field without ever drawing it. */
+function isBare({ dict }: Place, isTick: boolean): boolean {
+  const looks = dict.lookup(key("AP"));
+  const normal = looks instanceof PDFDict ? looks.lookup(key("N")) : undefined;
+  return isTick ? !(normal instanceof PDFDict) : !(normal instanceof PDFStream);
 }
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one, at) => one === b[at]);
@@ -140,8 +143,11 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
   const pages = doc.getPages();
   const shapes = pages.map(geometryOf);
   const fonts = fontBook(doc);
+  const unseen = new UnseenText(doc);
   const signed: FormField[] = [];
 
+  // Joining files may lose the list of their fields. Other programs go by it.
+  for (const ref of new Set(fields.flatMap((field) => field.unlisted ?? []))) acroForm.addField(ref);
   for (const field of fields) {
     const { dict, kind, key: own } = field;
     if (kind === "Button") continue;
@@ -150,8 +156,8 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
       if (!signature || field.value.length) continue;
       for (const place of field.places) {
         const page = pages[place.page];
-        printWidget(page, place.dict);
-        await drawSignature(doc, page, shapes[place.page], place.rect, signature, pen);
+        printWidget(page, place.dict, acroForm.dict);
+        await drawSignature(doc, page, shapes[place.page], place.rect, signature, pen, unseen);
       }
       signed.push(field);
       continue;
@@ -159,16 +165,18 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
     const answer = answers[own] ?? field.value;
     const changed = !same(answer, field.value);
     if (kind === "Checkbox" || kind === "Radio") {
-      if (!changed) continue;
-      addTicks(doc, field);
-      const state = answer[0];
-      dict.set(key("V"), key(state ?? "Off"));
-      for (const place of field.places) place.dict.set(key("AS"), key(place.state === state && state !== undefined ? state : "Off"));
+      const [state] = answer;
+      if (changed) dict.set(key("V"), key(state ?? "Off"));
+      for (const place of field.places) {
+        const bare = isBare(place, true);
+        if (bare) dressTick(doc, PDFWidgetAnnotation.fromDict(place.dict), place.state ?? "Yes", kind === "Radio", colorOf(field));
+        if (bare || changed) place.dict.set(key("AS"), key(state !== undefined && place.state === state ? state : "Off"));
+      }
       continue;
     }
 
-    const bare = field.places.some((place) => !presentLook(place.dict));
-    if (!changed && !(bare && field.value.length)) continue;
+    // Without a picture an answer is invisible in many programs, and so is an empty box.
+    if (!changed && !field.places.some((place) => isBare(place, false))) continue;
     if (changed) {
       const texts = answer.map((one) => PDFHexString.fromText(one));
       if (!texts.length) dict.delete(key("V"));
@@ -178,14 +186,20 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
       dict.delete(key("I"));
     }
     const font = await fonts(field.typeface);
-    if (!/\/\S+\s+-?[\d.]+\s+Tf/.test(textOf(inherited(dict, "DA") ?? acroForm.dict.lookup(key("DA"))) ?? "")) {
-      registerFont(doc, font);
-      dict.set(key("DA"), defaultAppearance(font, field.size));
-    }
+    const style = textOf(inherited(dict, "DA") ?? acroForm.dict.lookup(key("DA"))) ?? "";
+    const [, known] = style.match(/\/(\S+)\s+-?[\d.]+\s+Tf/) ?? [];
+    registerFont(doc, font, known);
+    if (!known) dict.set(key("DA"), defaultAppearance(font, field.size));
+    else if (!dict.has(key("DA"))) dict.set(key("DA"), PDFString.of(style));
     const shown = answer.map((one) => field.options.find((option) => option.value === one)?.label ?? one).join(kind === "List" ? "\n" : " ");
     const writing = { text: field.secret ? "*".repeat(shown.length) : shown, font, typeface: field.typeface, size: field.size, align: field.align, multiline: kind === "Paragraph" || kind === "List", cells: field.comb ? field.limit : undefined, color: colorOf(field) };
-    for (const place of field.places) await dress(doc, PDFWidgetAnnotation.fromDict(place.dict), writing, pen);
+    const fits: Fit[] = [];
+    for (const place of field.places) fits.push(await dress(doc, PDFWidgetAnnotation.fromDict(place.dict), writing, pen, unseen));
+    for (const one of new Set([dict, ...field.places.map((place) => place.dict)])) noteSize(one, field.size, fits);
   }
+  unseen.finish();
+  // Everything is drawn, so other programs have no reason to draw it anew, each in its own way.
+  if (!fields.some((field) => field.kind === "Button" && field.places.some((place) => isBare(place, false)))) acroForm.dict.delete(key("NeedAppearances"));
 
   // The signature is on the paper now. What is left of the field only says so.
   const gone = new Set<PDFDict>();
@@ -209,7 +223,7 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
       if (gone.has(dict)) drop.push(at);
       else if (flatten && dict.lookup(key("Subtype")) === key("Widget")) {
         const button = fields.some((field) => field.kind === "Button" && field.places.some((place) => place.dict === dict));
-        if (!button && !isUnseen(PDFWidgetAnnotation.fromDict(dict))) printWidget(page, dict);
+        if (!button && !isUnseen(PDFWidgetAnnotation.fromDict(dict))) printWidget(page, dict, acroForm.dict);
         drop.push(at);
       }
     }
@@ -220,5 +234,6 @@ export async function fillPdf(bytes: Uint8Array, { answers, signatures = {}, sig
     for (const { ref, places } of fields) for (const one of [ref, ...places.map((place) => place.ref)]) if (one) doc.context.delete(one);
     doc.catalog.delete(key("AcroForm"));
   }
+  sweep(doc);
   return doc.save({ updateFieldAppearances: false });
 }

@@ -38,7 +38,7 @@ const questions: { ask: string; say: string[] }[] = [
   },
   {
     ask: "What does it cost?",
-    say: ["Nothing. There is no account, and nothing is added to your forms."],
+    say: ["Nothing. There is no account, and your forms carry no watermark."],
   },
 ];
 

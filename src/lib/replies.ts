@@ -18,7 +18,7 @@ async function markOf(bytes: Uint8Array, name: string): Promise<string> {
 
 /** Files that are added to the list while it is read are read as well. The replies are numbered from 1. */
 export async function readReplies(files: readonly File[], known: readonly Returned[], step: (done: number) => void): Promise<{ replies: Returned[]; troubles: Trouble[] }> {
-  const [{ loadPdf, readForm }, { copiesIn, saidIn }] = await Promise.all([import("@/engine/read"), import("@/engine/table")]);
+  const [{ isSignedOver, loadPdf, readForm }, { copiesIn, saidIn }] = await Promise.all([import("@/engine/read"), import("@/engine/table")]);
   const replies: Returned[] = [];
   const troubles: Trouble[] = [];
   const marks = new Set(known.map((one) => one.mark));
@@ -31,11 +31,13 @@ export async function readReplies(files: readonly File[], known: readonly Return
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mark = await markOf(bytes, file.name);
       if (marks.has(mark)) throw new PdfInputError("The same file is in the table already.");
-      const copies = copiesIn(saidIn(readForm(await loadPdf(bytes)).fields));
+      const doc = await loadPdf(bytes);
+      const fields = readForm(doc).fields.map((one) => (one.kind === "Signature" && !one.value.length && isSignedOver(doc, one) ? { ...one, value: ["signed"] } : one));
+      const copies = copiesIn(saidIn(fields));
       if (!copies[0].length) throw new PdfInputError("This PDF has no fields. A printout or a photo of a form holds no answers that can be read.");
       marks.add(mark);
-      copies.forEach((fields, nth) => {
-        replies.push({ id: replies.length + 1, file: copies.length > 1 ? file.name.replace(/(\.\w+)?$/, ` (${nth + 1})$1`) : file.name, fields, mark });
+      copies.forEach((said, nth) => {
+        replies.push({ id: replies.length + 1, file: copies.length > 1 ? file.name.replace(/(\.\w+)?$/, ` (${nth + 1})$1`) : file.name, fields: said, mark });
       });
     } catch (error) {
       troubles.push({ file: file.name, text: error instanceof PdfInputError ? t(error.message) : t("Could not open this PDF. Choose an intact, unencrypted document.") });

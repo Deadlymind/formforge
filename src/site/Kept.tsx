@@ -6,6 +6,7 @@ import { plural, t } from "@/i18n";
 import { readableSize, readKey, removeKeys, toast, writeKeys } from "@/kit";
 import { type Drawer, drawerOf } from "@/lib/files";
 import { saved } from "@/lib/handoff";
+import { noteWork } from "@/lib/returning";
 import { useLocale } from "@/use-locale";
 
 type Entry = { key: string; value: unknown };
@@ -36,6 +37,7 @@ export function Kept() {
     const before = entries ?? [];
     await removeKeys(saved).catch(() => undefined);
     if ((await look()).length) return;
+    for (const tool of ["editor", "fill", "collect"] as const) noteWork(tool, false);
     const restore = () => writeKeys(before.map(({ key, value }) => [key, value])).then(look, look);
     toast(t("The saved work is cleared."), { action: { label: t("Undo"), onClick: () => void restore() } });
   };

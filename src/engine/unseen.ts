@@ -6,12 +6,10 @@ import {
   type PDFDocument,
   PDFHexString,
   PDFName,
-  PDFOperator,
-  PDFOperatorNames,
+  type PDFOperator,
   type PDFPage,
   type PDFRef,
   beginText,
-  endMarkedContent,
   endText,
   popGraphicsState,
   pushGraphicsState,
@@ -55,6 +53,8 @@ export function visualOrder(line: string): string {
   return (base ? turned.reverse() : turned).join("");
 }
 
+/** Where a line stands. `turn` is the turn of its page in degrees. */
+type Spot = { x: number; y: number; width: number; size: number; turn: number };
 const perFont = 250;
 export class UnseenText {
   private readonly doc: PDFDocument;
@@ -64,12 +64,17 @@ export class UnseenText {
     this.doc = doc;
   }
 
-  /** Writes a line over the space from x to x + width, standing on y. The page may be turned. */
-  write(page: PDFPage, line: string, at: { x: number; y: number; width: number; size: number; turn: number }): void {
+  /** Writes a line on a page, see below. */
+  write(page: PDFPage, line: string, at: Spot): void {
+    page.pushOperators(...this.lay(line, at, (font) => page.node.newFontDictionary("Unseen", font)));
+  }
+
+  /** What writes a line over the space from x to x + width, standing on y. `known` puts a font within reach, and says under which name. */
+  lay(line: string, at: Spot, known: (font: PDFRef) => PDFName): PDFOperator[] {
     const letters = [...visualOrder(line)];
-    if (!line.trim()) return;
+    if (!line.trim()) return [];
+    // Readers put lines that run to the left back into the order of the text by themselves.
     const operators = [
-      PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [PDFName.of("Span"), this.doc.context.obj({ ActualText: PDFHexString.fromText(line) }).toString()]),
       pushGraphicsState(),
       beginText(),
       setTextRenderingMode(TextRenderingMode.Invisible),
@@ -81,7 +86,7 @@ export class UnseenText {
     let font = -1;
     const flush = () => {
       if (!run) return;
-      operators.push(setFontAndSize(page.node.newFontDictionary("Unseen", this.font(font)), at.size), showText(PDFHexString.of(run)));
+      operators.push(setFontAndSize(known(this.font(font)), at.size), showText(PDFHexString.of(run)));
       run = "";
     };
     for (const letter of letters) {
@@ -93,8 +98,8 @@ export class UnseenText {
       run += ((code % perFont) + 1).toString(16).padStart(2, "0");
     }
     flush();
-    operators.push(endText(), popGraphicsState(), endMarkedContent());
-    page.pushOperators(...operators);
+    operators.push(endText(), popGraphicsState());
+    return operators;
   }
 
   private font(index: number): PDFRef {

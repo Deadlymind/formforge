@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { collect, copiesIn, type Said, tally, titleOf, toCsv } from "./table";
+import { collect, copiesIn, type Said, tally, titleOf, toCsv, twins } from "./table";
 
 const field = (name: string, more: Partial<Said> = {}): Said => ({ name, label: "", kind: "Text", value: [], options: [], required: false, ...more });
 const words = { yes: "Yes", no: "No", signed: "Signed" };
@@ -42,6 +42,20 @@ it("keeps both answers when a form uses a name twice", () => {
   const given = (name: string, ...value: string[]) => field(name, { value });
   const copies = copiesIn([given("Name", "Ida"), given("Town", "Ulm"), field("Email"), field("Day"), given("Town", "Ulm"), given("Name", "Quill")]);
   expect(copies.map((copy) => copy.map((one) => one.value))).toEqual([[["Ida", "Quill"], ["Ulm"], [], []]]);
+});
+
+it("lets no answer become a formula in a CSV", () => {
+  const line = (text: string) => toCsv(collect([{ id: 1, file: "a.pdf", fields: [field("Note", { value: [text] })] }], words), { file: "File" }).split("\r\n")[1].slice(6);
+  for (const text of ["=1+1", "@SUM(A1)", "+49-30-123", "-1-1", "+A1", "-2+cmd|x", "＝1+1", "＋1", "\t=1"]) expect(line(text).replace(/^"/, "").startsWith("'"), text).toBe(true);
+
+  for (const text of ["+49 (30) 123.45", "-5", "- 3", "1-1", "a=b"]) expect(line(text), text).toBe(text);
+});
+
+it("notices the same answers in two files", () => {
+  const says = (id: number, name: string, more: Partial<Said> = {}) => ({ id, file: `${id}.pdf`, fields: [field("Name", { value: name ? [name] : [], ...more }), field("Boat", { kind: "Radio", value: ["Four"] })] });
+  expect(twins([says(1, "Ida"), says(2, "Otto"), says(3, "Ida"), says(4, "Ida")])).toEqual([{ file: "3.pdf", same: "1.pdf" }, { file: "4.pdf", same: "1.pdf" }]);
+  // Two people may well tick the same boat.
+  expect(twins([says(1, ""), says(2, "")])).toEqual([]);
 });
 
 it("quotes what would break a table", () => {

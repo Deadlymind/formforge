@@ -140,7 +140,7 @@ a[aria-current] > .page-box::after {
 .top[data-tight] > .tabs {
   visibility: hidden;
 }
-.top[data-tight] > .menu-button {
+.top[data-tight] .menu-button {
   display: flex;
 }
 .menu {
@@ -172,6 +172,10 @@ a[aria-current] > .page-box::after {
 .menu .page-box {
   width: 19px;
   height: 19px;
+}
+/* The button for the other design stands in the header, except on phones. */
+.menu .ld-design-row {
+  display: none;
 }
 main:focus {
   outline: 0;
@@ -225,10 +229,16 @@ main:focus {
   }
 }
 @media (max-width: 820px) {
-  .top > .tabs {
+  .top {
+    gap: 4px;
+    padding-inline-end: 6px;
+  }
+  .top > .tabs,
+  .top .ld-lang.ld-design {
     display: none;
   }
-  .top > .menu-button {
+  .top .menu-button,
+  .menu .ld-design-row {
     display: flex;
   }
   .brand {
@@ -238,8 +248,12 @@ main:focus {
     border: 0;
     padding-inline: 14px 8px;
   }
+  /* Its buttons share the row with the name, and only the word beside the menu gives way. */
   .top-tools {
-    padding-inline: 0 6px;
+    display: contents;
+  }
+  .top-tools > * {
+    align-self: center;
   }
 }
 @media (pointer: coarse) {

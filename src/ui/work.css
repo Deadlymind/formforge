@@ -20,6 +20,10 @@
   border-bottom: 1.5px solid var(--ink);
   background: var(--pencil-wash);
 }
+/* Somebody comes back to work of their own, which is still being read: see lib/returning.ts. */
+html[data-returning] :is(.work-strip, .collect-desk > .work-wait) {
+  display: none;
+}
 .work-strip :is(h1, h2) {
   font-size: 1.28rem;
   line-height: 1.15;

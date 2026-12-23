@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { LanguageMenu } from "@/app/language";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { Kit, LoadoutButton } from "@/kit";
 import { pages, site } from "./info";
 
@@ -63,25 +64,27 @@ function Contents({ children }: { children: React.ReactNode }) {
       </a>
       <header className="top" data-tight={tight || undefined}>
         <a href="/" className="brand" translate="no">
-          <img src="/icon.svg" alt="" width={30} height={30} />
+          <img src="/kit/icons/formforge.svg" alt="" width={30} height={30} />
           <span>{site.name}</span>
         </a>
         <nav ref={names} className="tabs" aria-label="Pages">
           <PageLinks route={route} />
         </nav>
-        <button type="button" className="menu-button" popoverTarget="page-menu">
-          <Menu size={20} aria-hidden="true" />
-          <span>Menu</span>
-        </button>
         <div className="top-tools">
+          <DesignSwitch here="new" />
           <LanguageMenu />
           <ThemeButton />
+          <button type="button" className="menu-button" popoverTarget="page-menu">
+            <Menu size={20} aria-hidden="true" />
+            <span>Menu</span>
+          </button>
           <LoadoutButton />
         </div>
       </header>
       <div ref={menu} id="page-menu" popover="auto" className="menu">
         <nav aria-label="Menu">
           <PageLinks route={route} />
+          <DesignSwitch here="new" row />
         </nav>
       </div>
       <main id="content" tabIndex={-1}>

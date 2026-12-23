@@ -13,7 +13,7 @@ const words: Words = { name: "Full name", email: "Email address", phone: "Phone"
 const plan: Plan = { title: "Giant vegetable show", asks: ["name", "email", "choice", "consent", "signature"], question: "What are you bringing?", answers: "Pumpkin\nMarrow", own: "", back: "email", address: "office@example.com", by: "" };
 const ink = { path: signaturePath([[{ x: 100, y: 100, t: 0 }, { x: 300, y: 60, t: 40 }, { x: 600, y: 140, t: 90 }, { x: 800, y: 90, t: 160 }]]), height: 260 };
 const make = async () => (await issue(compose(plan, words, measureText), ink, { title: plan.title, language: "en" })).bytes;
-const answers = { "Full name": ["Ida Quill"], "Email address": ["ida@example.com"], "What are you bringing?": ["1"], "I have read the rules": ["Yes"] };
+const answers = { "Full name": ["Ida Quill"], "Email address": ["ida@example.com"], "What are you bringing?": ["Marrow"], "I have read the rules": ["Yes"] };
 
 it("composes a form that says what was asked for", async () => {
   const composed = compose(plan, words, measureText);
@@ -31,7 +31,7 @@ it("fills in a form, and reads the same answers back", async () => {
   const { fields } = readForm(await loadPdf(filled));
   const value = (name: string) => fields.find((field) => field.name === name)?.value;
   expect(value("Full name")).toEqual(["Ida Quill"]);
-  expect(value("What are you bringing?")).toEqual(["1"]);
+  expect(value("What are you bringing?")).toEqual(["Marrow"]);
   expect(value("I have read the rules")).toEqual(["Yes"]);
   // The signature is on the paper. What is left of its field says so, and cannot be signed again.
   expect(value("Signature")).toEqual(["Signed on 3 May"]);
@@ -124,7 +124,7 @@ it("tells the people apart whose forms were joined into one file", async () => {
 
 it("collects forms into one table and marks what is missing", async () => {
   const blank = await make();
-  const files = [answers, { "Full name": ["Otto Brandt"], "What are you bringing?": ["0"], "Email address": ["=HYPERLINK(1)"] }];
+  const files = [answers, { "Full name": ["Otto Brandt"], "What are you bringing?": ["Pumpkin"], "Email address": ["=HYPERLINK(1)"] }];
   const replies = await Promise.all(files.map(async (one, id) => ({ id, file: `${id}.pdf`, fields: saidIn(readForm(await loadPdf(await fillPdf(blank, { answers: one, signatures: id ? {} : { Signature: ink } }))).fields) })));
   const table = collect(replies, { yes: "Yes", no: "No", signed: "Signed" });
   expect(table.columns.map((one) => one.title)).toEqual(["Full name", "Email address", "What are you bringing?", "I have read the rules", "Signature", "Date"]);

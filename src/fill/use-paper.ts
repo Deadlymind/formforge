@@ -49,7 +49,8 @@ export function usePaper(lang: string) {
     (next: Filled) => {
       const { paper: old, value: said, opened: isOpen } = present.current;
       if (old && old.id === isOpen) last.current = { paper: old, value: said };
-      toast.dismiss("opened");
+      // What these messages offer belongs to the form that goes now.
+      for (const old of ["opened", "cleared", "missing", "limit"]) toast.dismiss(old);
       put(next);
     },
     [put],

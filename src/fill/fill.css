@@ -39,12 +39,14 @@
   height: 100%;
   min-height: 0;
   margin: 0;
-  padding: 0 calc(var(--pt) * 3);
+  /* The letters begin where they begin in the PDF: next to the border, with two points between. */
+  --inset: max(0px, calc(var(--pt) * var(--edge, 2) - 1px));
+  padding: 0 var(--inset);
   border: 1px solid rgb(22 64 47 / 0.5);
   border-radius: 0;
   background-color: rgb(190 222 196 / 0.45);
   color: #12171c;
-  font: calc(var(--pt) * var(--letter)) / 1.2 var(--face);
+  font: calc(var(--pt) * var(--letter)) / 1.25 var(--face);
   text-align: inherit;
   color-scheme: light;
 }
@@ -52,7 +54,7 @@
   background-color: rgb(255 255 255 / 0.4);
 }
 .fill-field > textarea {
-  padding-block: calc(var(--pt) * 2);
+  padding-block: var(--inset);
   resize: none;
 }
 .fill-field > select {

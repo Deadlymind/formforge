@@ -52,6 +52,9 @@ export const measureText: Measure = (text, size, typeface = "Helvetica", bold = 
   return (sum * size) / 1000;
 };
 
+const clusters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+/** Letters together with the marks that stand on them. */
+const lettersOf = (text: string): string[] => (clusters ? Array.from(clusters.segment(text), (one) => one.segment) : [...text]);
 /** Pieces a line may break between: words, and every letter of scripts without spaces. */
 const pieces = (line: string): string[] => line.match(/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|\s+|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g) ?? [];
 
@@ -68,8 +71,7 @@ export function wrap(text: string, width: number, measure: (text: string) => num
       if (line.trim()) lines.push(line.trimEnd());
       line = piece.trimStart();
       // A single word that is too long, such as an address, is cut.
-      while (measure(line) > width && [...line].length > 1) {
-        const letters = [...line];
+      for (let letters = lettersOf(line); measure(line) > width && letters.length > 1; letters = lettersOf(line)) {
         let fits = 1;
         while (fits < letters.length && measure(letters.slice(0, fits + 1).join("")) <= width) fits += 1;
         lines.push(letters.slice(0, fits).join(""));
@@ -83,6 +85,53 @@ export function wrap(text: string, width: number, measure: (text: string) => num
 
 /** Distance from one line of text to the next, as a multiple of its size. */
 export const leading = 1.25;
+
+/** What a box has for text, in points and without its border. */
+export type Room = { width: number; height: number; multiline?: boolean; /** One letter in each of so many boxes. */ cells?: number };
+export type Fit = { size: number; lines: string[]; cells?: number; /** False when some of it would be cut off, however small it is written. */ whole: boolean };
+
+/** Nobody can read smaller letters than these on paper. */
+export const least = 4;
+/** A box that leaves the size open gets letters up to this one, or lines of the usual size. */
+const [largest, usual] = [24, 12];
+
+/** The room for text inside a box with a border that is `border` points wide. */
+export const roomIn = (width: number, height: number, border: number, more: Pick<Room, "multiline" | "cells"> = {}): Room => {
+  const edge = border + (more.cells ? 0 : 2);
+  return { width: Math.max(1, width - 2 * edge), height: Math.max(1, height - 2 * (more.multiline ? edge : border)), ...more };
+};
+
+/**
+ * How a text goes into a box so that nothing of it is cut off: in letters of the
+ * wanted size, or in the largest smaller ones that fit. A size of 0 leaves it to
+ * the box. The page and the PDF both ask here, so that they always agree.
+ */
+export function settle(text: string, wanted: number, { width, height, multiline, cells: boxes }: Room, measure: (text: string, size: number) => number): Fit {
+  const smallest = wanted ? Math.min(wanted, least) : least;
+  if (multiline) {
+    const clean = text.replace(/\t/g, " ");
+    // If no line had any room left at its end, the text would fill the box at this size.
+    const full = Math.sqrt((width * height) / Math.max(0.01, (measure(clean.replace(/\s+/g, " "), 100) / 100) * leading));
+    let size = Math.max(smallest, Math.min(wanted || usual, Math.ceil(full * 4.4) / 4));
+    for (;;) {
+      const lines = wrap(clean, width, (line) => measure(line, size));
+      const whole = lines.length * leading * size <= height + 0.06 * size;
+      if (whole || size <= smallest) return { size, lines, whole };
+      size = Math.max(smallest, size - 0.25);
+    }
+  }
+  const line = text.replace(/\s*[\r\n]+\s*|\t/g, " ");
+  const letters = [...line];
+  // An answer with more letters than there are boxes is written across all of them.
+  const cells = boxes && letters.length <= boxes ? boxes : undefined;
+  const widest = (cells ? Math.max(0, ...letters.map((letter) => measure(letter, 100))) : measure(line, 100)) / 100;
+  const space = cells ? Math.max(1, width / cells - 1) : width;
+  // Letters with accents and tails stand around the middle of the box. Other scripts are taller.
+  const tall = isWestern(line) ? 1.15 : 1.4;
+  const open = Math.min(largest, height * 0.72, cells ? (width / cells) * 1.1 : largest);
+  const size = Math.min(wanted || open, height / tall, widest ? space / widest : largest * 2);
+  return { size: Math.max(smallest, size), lines: [line], cells, whole: size > smallest - 0.01 };
+}
 
 export type PaintJob = { lines: string[]; size: number; width: number; height: number; color: string; typeface: Typeface; bold?: boolean; align: Align; /** One letter in each of so many boxes. */ cells?: number; middle?: boolean };
 /** Draws text as a picture with transparent paper, exactly `width` by `height` points large. */

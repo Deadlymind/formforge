@@ -76,7 +76,7 @@ export function useProject(lang: string, looking: boolean, onOpen: (opened: Open
       const mine = run.current;
       setOpening(name);
       setFailed(false);
-      for (const old of ["opened", "problem", "full"]) toast.dismiss(old);
+      for (const old of ["opened", "problem", "full", "taken"]) toast.dismiss(old);
       try {
         const opened = await work();
         if (mine !== run.current) {

@@ -49,7 +49,7 @@ export function SignDialog({ title, aspect, value, onSign, onClose }: Props) {
             Take the signature off
           </button>
         ) : null}
-        <p className="note">This is a picture of your signature on the page, as if you had signed on paper. It is not a certificate.</p>
+        <p className="note">This puts a picture of your signature on the page, as if you had signed on paper. It is not a digital certificate, and it does not prove who signed.</p>
       </footer>
     </dialog>
   );

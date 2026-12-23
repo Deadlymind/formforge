@@ -2,16 +2,13 @@
 // and no larger than it has to be.
 import type { SeenWord } from "@/engine/issue";
 import { PdfInputError } from "@/engine/model";
+import { picture as packed } from "@/kit/picture";
 
 const mostPixels = 2200;
 export const pictureTypes = ".png,.jpg,.jpeg,.webp";
 export const isPicture = (file: File) => /^image\/(?:png|jpeg|webp)$/.test(file.type) || /\.(?:png|jpe?g|webp)$/i.test(file.name);
 
-const jpegOf = async (canvas: HTMLCanvasElement): Promise<Uint8Array> => {
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.86));
-  if (!blob) throw new Error("No picture");
-  return new Uint8Array(await blob.arrayBuffer());
-};
+const jpegOf = async (canvas: HTMLCanvasElement): Promise<Uint8Array> => new Uint8Array(await (await packed(canvas, "image/jpeg", 0.86)).arrayBuffer());
 
 /** A canvas with a page on it as a PDF. The long side becomes as long as a sheet of A4. */
 export async function canvasPdf(canvas: HTMLCanvasElement, options: { angle?: number; words?: readonly SeenWord[]; width?: number } = {}): Promise<Uint8Array> {

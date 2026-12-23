@@ -94,7 +94,8 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   const [inView, setInView] = useState(true);
   useEffect(() => {
     if (!result.current) return;
-    const watcher = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting || entry.boundingClientRect.top < 0), { threshold: 0.12 });
+    // Everything above the window counts as seen, or a jump to the end of the page would go unnoticed.
+    const watcher = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.12, rootMargin: "100000px 0px 0px 0px" });
     watcher.observe(result.current);
     return () => watcher.disconnect();
   }, []);
@@ -211,6 +212,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
           </h2>
           <div className="order-body">
             <SignPad value={order.signature} onChange={(signature) => change({ signature })} aspect={4.6} label={t("Your signature")} />
+            <p className="note">It is printed on the form as a picture. It is not a digital certificate.</p>
           </div>
         </div>
       </div>

@@ -39,7 +39,7 @@ export default function Page() {
           </span>
           <div className="text-body">
             <h2>Let it find the boxes</h2>
-            <p>The finder measures lines, boxes, circles and table cells, and reads the words beside them. What it finds is drawn on the page in pencil. Take all of it at once, or click only the places you want.</p>
+            <p>The finder measures lines, boxes, circles and table cells, and reads the words beside them. What it finds is drawn on the page in pencil. Take all of it at once, or only the places you want.</p>
             <p>A page that is only a picture has no words that can be read. The fields on it are numbered, and you give them their names.</p>
           </div>
         </li>
@@ -68,7 +68,7 @@ export default function Page() {
           </span>
           <div className="text-body">
             <h2>Send it, and collect what comes back</h2>
-            <p>Download the PDF and send it any way you like. People fill it in with their own PDF reader, or on the Fill in page. When the copies return, drop the whole pile on Collect: every file becomes a row, every field a column, and what is missing is marked.</p>
+            <p>Download the PDF and send it any way you like. People fill it in with their own PDF reader, or on the Fill in page. When the copies return, drop the whole pile on Collect: every form becomes a row, every question a column, and what is missing is marked.</p>
             <a className="btn btn-main" href="/editor/">
               Open the editor
             </a>

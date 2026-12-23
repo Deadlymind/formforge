@@ -24,10 +24,11 @@ export const firstOrder = (): Order => ({
   title: t("Giant vegetable show, entry form"),
   asks: ["name", "email", "choice", "consent", "signature"],
   question: t("What are you bringing?"),
-  answers: t("Pumpkin, marrow, leek, something else"),
+  answers: t("Pumpkin, Marrow, Leek, Something else"),
   own: t("How many people does it take to lift it?"),
   back: "email",
-  address: "show@example.com",
+  // Whoever overlooked an address that is not theirs would never see an answer.
+  address: "",
   by: "",
 });
 

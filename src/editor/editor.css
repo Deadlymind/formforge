@@ -409,12 +409,12 @@
 .face-text {
   flex: 1;
   min-width: 0;
-  padding: 0 calc(var(--pt) * 3);
+  padding: 0 calc(var(--pt) * var(--edge, 3));
   overflow: hidden;
   white-space: pre;
 }
 .face-text[data-kind="Paragraph"] {
-  padding-top: calc(var(--pt) * 2);
+  padding-top: calc(var(--pt) * var(--edge, 3));
   white-space: pre-wrap;
 }
 .face-text:has(.face-letter) {

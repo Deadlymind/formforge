@@ -121,12 +121,29 @@ export function tally(table: Table, column: number): { text: string; count: numb
 /** Whether counting the answers of a column says something. */
 export const isCountable = (column: Column) => ["Checkbox", "Radio", "Dropdown", "List"].includes(column.kind);
 
+/**
+ * Forms that say the same as one before them, although their files differ.
+ * Something in them must have been typed: the same ticks are often no accident.
+ */
+export function twins(replies: readonly Reply[]): { file: string; same: string }[] {
+  const first = new Map<string, string>();
+  const found: { file: string; same: string }[] = [];
+  for (const { file, fields } of replies) {
+    if (!fields.some((one) => (one.kind === "Text" || one.kind === "Paragraph") && one.value.length)) continue;
+    const says = JSON.stringify(fields.map(({ name, value }) => [name, value]));
+    const same = first.get(says);
+    if (same === undefined) first.set(says, file);
+    else found.push({ file, same });
+  }
+  return found;
+}
+
 export type CsvOptions = { separator?: "," | ";" | "\t"; /** What stands in place of an answer that is missing. */ missing?: string; file: string };
 /** The table as CSV, the way spreadsheets read it: with a mark for UTF-8 and quotes where needed. */
 export function toCsv({ columns, rows }: Table, { separator = ",", missing = "", file }: CsvOptions): string {
   const cell = (text: string) => {
-    // Spreadsheets run a text that starts like a formula. Numbers and phone numbers are harmless.
-    const safe = /^[=@\t\r]|^[+-](?![\d\s().,/-]*$)/.test(text) ? `'${text}` : text;
+    // Spreadsheets run a text that starts like a formula, and work out +49-30-123. Plain numbers are harmless.
+    const safe = /^[=@\t\r\n＝＠＋－]|^[+-](?![\d\s().,]*$)/.test(text) ? `'${text}` : text;
     return /["\r\n]/.test(safe) || safe.includes(separator) || safe !== safe.trim() ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
   const lines = [[file, ...columns.map((one) => one.title)], ...rows.map((row) => [row.file, ...row.cells.map((one) => (one.state === "missing" ? missing : one.text))])];

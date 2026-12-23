@@ -30,10 +30,10 @@ const keepArrows = (event: KeyboardEvent) => {
   if (event.key.startsWith("Arrow")) event.stopPropagation();
 };
 
-type NumberProps = { label: string; value: number; min: number; max: number; step?: number; set: (value: number) => void };
+type NumberProps = { label: string; value: number; min: number; max: number; step?: number; /** What it means when the field is left empty, if it may be. The number is 0 then. */ blank?: string; set: (value: number) => void };
 /** A number that may be half typed. It counts once it is one, and is put right when the field is left. */
-function NumberCell({ label, value, min, max, step = 1, set }: NumberProps) {
-  const shown = String(Math.round(value * 10) / 10);
+function NumberCell({ label, value, min, max, step = 1, blank, set }: NumberProps) {
+  const shown = blank && !value ? "" : String(Math.round(value * 10) / 10);
   const [text, setText] = useState(shown);
   const [writing, setWriting] = useState(false);
   useEffect(() => {
@@ -49,6 +49,7 @@ function NumberCell({ label, value, min, max, step = 1, set }: NumberProps) {
       <input
         inputMode="decimal"
         value={text}
+        placeholder={blank}
         onFocus={() => setWriting(true)}
         onBlur={() => {
           setWriting(false);
@@ -58,7 +59,8 @@ function NumberCell({ label, value, min, max, step = 1, set }: NumberProps) {
           const next = event.currentTarget.value;
           setText(next);
           const number = Number(next.replace(",", "."));
-          if (next.trim() !== "" && Number.isFinite(number) && number >= min && number <= max) set(number);
+          if (blank && next.trim() === "") set(0);
+          else if (next.trim() !== "" && Number.isFinite(number) && number >= min && number <= max) set(number);
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -176,7 +178,7 @@ function Lettering({ control, edit }: { control: Control; edit: SlipProps["edit"
     <fieldset className="slip-row" onKeyDown={keepArrows}>
       <legend>Lettering</legend>
       <div className="slip-pair slip-letters">
-        <NumberCell label={t("Text size")} value={control.font} min={6} max={control.kind === "Label" ? 72 : 36} set={(font) => edit([id], (one) => ({ ...one, font }), `font-${id}`)} />
+        <NumberCell label={t("Text size")} value={control.font} min={6} max={control.kind === "Label" ? 72 : 36} blank={control.kind === "Label" ? undefined : t("fits the box")} set={(font) => edit([id], (one) => ({ ...one, font }), `font-${id}`)} />
         <label className="cell">
           <span>Typeface</span>
           <select value={control.typeface} translate="no" onChange={(event) => {
@@ -335,7 +337,7 @@ export function Slip(props: SlipProps) {
           </div>
         </Head>
         <div className="slip-row">
-          <p>Click a field to set it up here. To add one, choose its kind and draw a box on the page.</p>
+          <p>Pick a field to set it up here. To add one, choose its kind and draw a box on the page.</p>
           {kept ? <p className="note">{plural(kept, "{count} field of the PDF itself stays as it is.", "{count} fields of the PDF itself stay as they are.")}</p> : null}
           {problem ? (
             <button type="button" className="btn btn-small" onClick={() => choose([problem.id])}>

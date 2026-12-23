@@ -80,7 +80,7 @@ export function Kinds() {
       </li>
       <li>
         <h3>Signature</h3>
-        <p>Whoever fills in the form here can draw it or type a name. In other PDF readers it is an ordinary signature field.</p>
+        <p>Whoever fills in the form here can draw it or type a name. That puts a picture on the page, not a digital certificate. Other PDF programs may ask for a certificate here.</p>
         <SignPad value={signature} onChange={setSignature} aspect={5.6} label={t("Your signature")} />
       </li>
     </ul>

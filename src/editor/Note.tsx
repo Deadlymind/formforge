@@ -70,7 +70,7 @@ export function Note({ tool, release, find, looking, begun, page, take, rubOut }
   if (!find.looked || find.seen) return null;
   return (
     <div className="desk-note desk-note-pencil">
-      <p role="status">The finder saw no lines or boxes here. Choose a kind of field and draw it on the page.</p>
+      <p role="status">The finder found nothing to fill in here. Choose a kind of field and draw it on the page.</p>
       <button type="button" className="btn btn-small" onClick={rubOut}>
         Close
       </button>

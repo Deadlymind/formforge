@@ -16,6 +16,7 @@ import { useWide } from "@/lib/useWide";
 import { Undos, ZoomGroup } from "@/ui/BarParts";
 import { FileMenu } from "@/ui/FileMenu";
 import { SavedNote } from "@/ui/SavedNote";
+import { useReturning } from "@/ui/use-returning";
 import { real, useZoom } from "@/ui/use-zoom";
 import { useLocale } from "@/use-locale";
 import { PageGroup, ViewSwitch } from "./Bar";
@@ -80,6 +81,8 @@ export function Editor() {
     toast.error(t("The page could not be searched. Draw the fields yourself."));
   });
   const { look, busy: searching, looked } = find;
+  const isExample = !project || !!project.example;
+  useReturning("editor", !!project || failed, !isExample);
   useEffect(() => {
     if (looking && base && !searching && !looked) look();
   }, [looking, base, searching, looked, look]);
@@ -347,11 +350,10 @@ export function Editor() {
       <ViewSwitch trying={!!trial} set={(on) => void tryOut(on)} disabled={!base || busy} />
     </>
   );
-  const isExample = !project || !!project.example;
   const strip = isExample ? (
     <div className="work-strip">
       <h1>Turn a page into a form</h1>
-      <p>This page is an example. Open a PDF, a scan or a photo of your own, and every place where something can be written is marked in pencil.</p>
+      <p>This page is an example. Open a PDF, a scan or a photo of your own. The finder marks the places to write in, and you decide which of them become fields.</p>
       <button type="button" className="btn btn-small btn-main" onClick={intake.pick}>
         <FileUp size={18} aria-hidden="true" />
         Open your page

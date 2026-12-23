@@ -6,8 +6,9 @@ import { useId } from "react";
 import type { Signature } from "@/engine/fill";
 import { inkFrame } from "@/engine/ink";
 import { isChoice } from "@/engine/table";
-import { t } from "@/i18n";
-import { type Answering, answerTo, idOf, isMissing, type Question } from "./form";
+import { plural, t } from "@/i18n";
+import { toast } from "@/kit";
+import { type Answering, answerTo, idOf, isCut, isMissing, type Question, wordsIn } from "./form";
 
 export type InputProps = {
   question: Question;
@@ -16,7 +17,7 @@ export type InputProps = {
   sign: (question: Question) => void;
   /** Which of its places on the pages this is. */
   place?: number;
-  /** Mark what is missing in red. */
+  /** Mark in red what is missing, or too long. */
   strict: boolean;
 };
 
@@ -34,7 +35,7 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
   const list = useId();
   const { kind, key: name, title, options, required, readOnly, limit, comb, secret, open } = question;
   const value = answerTo(question, answering);
-  const missing = (strict && isMissing(question, answering)) || undefined;
+  const missing = (strict && (isMissing(question, answering) || isCut(question, answering))) || undefined;
   const shared = {
     id: idOf(question, place),
     "aria-label": title,
@@ -99,8 +100,14 @@ export function FieldInput({ question, answering, answer, sign, place = 0, stric
     );
   }
   // A list that takes other answers too shows words, but may stand for codes.
-  const text = options.find((one) => one.value === value[0])?.label ?? value[0] ?? "";
-  const change = (next: string) => answer(name, next ? [options.find((one) => one.label === next)?.value ?? (limit ? [...next].slice(0, limit).join("") : next)] : []);
+  const text = wordsIn(question, answering);
+  const change = (next: string) => {
+    const listed = options.find((one) => one.label === next)?.value;
+    const letters = [...next];
+    const isLong = listed === undefined && !!limit && letters.length > limit;
+    if (isLong) toast(plural(limit, "This box takes {count} letter, and no more", "This box takes {count} letters, and no more"), { id: "limit" });
+    answer(name, next ? [listed ?? (isLong ? letters.slice(0, limit).join("") : next)] : []);
+  };
   if (kind === "Paragraph") return <textarea {...shared} dir="auto" value={text} onChange={(event) => change(event.currentTarget.value)} />;
   return (
     <>

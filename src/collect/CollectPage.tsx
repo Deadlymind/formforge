@@ -2,7 +2,8 @@
 // The pile of forms that came back: read on this device, shown as one table.
 import { Copy, Download, Eraser, FilePlus2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { collect, type CsvOptions, isCountable, type Table, tally, toCsv } from "@/engine/table";
+import { collect, type CsvOptions, isCountable, type Table, tally, toCsv, twins } from "@/engine/table";
+import { toXlsx, xlsxType } from "@/engine/xlsx";
 import { locale, plural, t } from "@/i18n";
 import { copy, save, SendMenu, toast, useCommands, useDraft, useHistory, useIntake } from "@/kit";
 import { take } from "@/lib/handoff";
@@ -13,6 +14,7 @@ import { Undos } from "@/ui/BarParts";
 import { edges } from "@/ui/edges";
 import { FileMenu } from "@/ui/FileMenu";
 import { SavedNote } from "@/ui/SavedNote";
+import { useReturning } from "@/ui/use-returning";
 import { useLocale } from "@/use-locale";
 import { Tally } from "./Tally";
 import "@/ui/answers.css";
@@ -21,13 +23,11 @@ import "./collect.css";
 
 type Pile = { replies: Returned[]; /** Made up, for a first look, in this language. */ example?: string };
 const none: Pile = { replies: [] };
+type Format = "xlsx" | NonNullable<CsvOptions["separator"]>;
 /** So many rows are drawn at once. The table that is saved always has all of them. */
 const page = 200;
 /** From here on the table scrolls by itself, below a head that stays. */
 const long = 14;
-
-/** Where a comma stands in 1,5 the columns of a CSV file are separated by semicolons. */
-const usualSeparator = (): NonNullable<CsvOptions["separator"]> => (new Intl.NumberFormat(locale()).format(1.5).includes(",") ? ";" : ",");
 
 /** Copies of a form often differ only at the end of their names: "form (2).pdf". A long name is cut before that. */
 function cutAt(name: string): number {
@@ -87,7 +87,7 @@ export function CollectPage() {
   const [troubles, setTroubles] = useState<Trouble[]>([]);
   const [onlyGaps, setOnlyGaps] = useState(false);
   const [shown, setShown] = useState(page);
-  const [separator, setSeparator] = useState<NonNullable<CsvOptions["separator"]> | null>(null);
+  const [format, setFormat] = useState<Format>("xlsx");
   const [mark, setMark] = useState<string | null>(null);
   /** Whether anything was found to start with. */
   const [looked, setLooked] = useState(false);
@@ -99,6 +99,7 @@ export function CollectPage() {
   useEffect(() => {
     if (isRestored && !work && savedAt !== null) void forget();
   }, [isRestored, work, savedAt, forget]);
+  useReturning("collect", looked, !!work);
   const present = useRef(pile.value);
   useEffect(() => {
     present.current = pile.value;
@@ -114,6 +115,8 @@ export function CollectPage() {
       if (isReading || !all.length) return;
       const own = () => (present.current.example ? [] : present.current.replies);
       const step = (done: number) => setProgress({ done, total: all.length });
+      // From here on, to undo is something else than what this message offers.
+      toast.dismiss("cleared");
       setTroubles([]);
       step(0);
       try {
@@ -175,20 +178,22 @@ export function CollectPage() {
   const table = useMemo(() => collect(replies, tableWords()), [replies, lang]);
   const missing = table.rows.reduce((sum, row) => sum + row.missing, 0);
   const gaps = table.rows.filter((row) => row.missing > 0);
+  /** What is on the screen. What is saved, copied or sent always has every form. */
   const rows = onlyGaps ? gaps : table.rows;
   const counted = table.columns.flatMap((column, at) => (isCountable(column) ? [{ column, counts: tally(table, at) }] : []));
+  const twice = useMemo(() => twins(replies), [replies]);
 
-  const by = separator ?? usualSeparator();
   const gap = mark ?? t("missing");
-  const csv = (one: NonNullable<CsvOptions["separator"]>) => toCsv({ ...table, rows }, { separator: one, file: t("File"), missing: gap });
-  const outName = `${t("answers")}.${by === "\t" ? "tsv" : "csv"}`;
-  const type = by === "\t" ? "text/tab-separated-values" : "text/csv";
-  const download = () => save(new Blob([csv(by)], { type }), outName);
+  const csv = (separator: NonNullable<CsvOptions["separator"]>) => toCsv(table, { separator, file: t("File"), missing: gap });
+  const download = () =>
+    format === "xlsx"
+      ? save(new Blob([toXlsx(table, { file: t("File"), missing: gap, sheet: t("Answers") })], { type: xlsxType }), `${t("answers")}.xlsx`)
+      : save(new Blob([csv(format)], { type: format === "\t" ? "text/tab-separated-values" : "text/csv" }), `${t("answers")}.${format === "\t" ? "tsv" : "csv"}`);
   // Spreadsheets take pasted cells apart at tabs, and need no mark at the start.
   const copyAll = () => void copy(csv("\t").slice(1), t("Copied the table. Paste it into a spreadsheet."));
 
   const intake = useIntake({ accept: ".pdf", multiple: true, dropText: t("Drop the forms to read their answers"), onFiles: (files) => void add(files) });
-  const ready = rows.length > 0 && !progress;
+  const ready = replies.length > 0 && !progress;
   useCommands([
     { id: "add-forms", title: t("Add forms"), group: t("Collect"), keys: "mod+o", run: intake.pick },
     { id: "save-table", title: t("Download the table"), group: t("Collect"), keys: "mod+s", run: download, when: ready },
@@ -206,7 +211,7 @@ export function CollectPage() {
       {isExample || !replies.length ? (
         <div className="work-strip">
           <h1>Collect the forms that came back</h1>
-          <p>{isWaiting || (isExample && replies.length) ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every file becomes a row, and every field a column.")}</p>
+          <p>{isWaiting || (isExample && replies.length) ? t("Below is an example: six people entered the vegetable show. Drop your own filled PDFs anywhere on this page to begin.") : t("Drop the filled PDFs anywhere on this page. Every form becomes a row, and every question a column.")}</p>
           <button type="button" className="btn btn-small btn-main" onClick={intake.pick}>
             <FilePlus2 size={18} aria-hidden="true" />
             Add your forms
@@ -300,19 +305,30 @@ export function CollectPage() {
             <dd>{missing}</dd>
           </div>
         </dl>
+        {twice.length ? (
+          <div className="note" role="status" data-user-content="">
+            {twice.slice(0, 3).map(({ file, same }, at) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two files may share a name
+              <p key={at}>{t("{name} says the same as {other}. Both are in the table.", { name: file, other: same })}</p>
+            ))}
+            {twice.length > 3 ? <p>{plural(twice.length - 3, "and {count} more", "and {count} more")}</p> : null}
+          </div>
+        ) : null}
+        {table.columns.some((one) => one.kind === "Signature") ? <p className="note">{t("“Signed” only means that there is a signature. Nobody has checked whose it is.")}</p> : null}
         <label className="cell">
           <span>A missing answer says</span>
           <input value={gap} maxLength={40} onChange={(event) => setMark(event.currentTarget.value)} data-user-content="" />
         </label>
         <label className="cell">
-          <span>Between the columns stands</span>
-          <select value={by} onChange={(event) => setSeparator(event.currentTarget.value as NonNullable<CsvOptions["separator"]>)}>
-            <option value=",">a comma</option>
-            <option value=";">a semicolon</option>
-            <option value={"\t"}>a tab</option>
+          <span>Download the table as</span>
+          <select value={format} onChange={(event) => setFormat(event.currentTarget.value as Format)}>
+            <option value="xlsx">a spreadsheet (XLSX)</option>
+            <option value=",">text with commas (CSV)</option>
+            <option value=";">text with semicolons (CSV)</option>
+            <option value={"\t"}>text with tabs (TSV)</option>
           </select>
         </label>
-        <p className="note">If a spreadsheet puts everything into one column, choose the other sign and download it again.</p>
+        <p className="note">A spreadsheet keeps every answer as it was written. From a text file, some programs turn 01067 into 1067 and 1/2 into a date.</p>
         <button type="button" className="btn btn-small" onClick={copyAll} disabled={!ready}>
           <Copy size={17} aria-hidden="true" />
           Copy the table

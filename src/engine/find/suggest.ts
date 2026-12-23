@@ -4,7 +4,7 @@
 import { readingOrder } from "../model";
 import { isRightToLeft, readsFromRight } from "../text";
 import { along, type Box, inside, joinLines, type Line, type Marks, shared, type Word } from "./marks";
-import { german, isNeeded, nameFrom, neither, no, signs, yes } from "./words";
+import { german, isNeeded, nameFrom, neither, no, signs, unit, yes } from "./words";
 
 export type Found = Box & {
   kind: "Text" | "Paragraph" | "Checkbox" | "Radio" | "Signature";
@@ -158,10 +158,11 @@ function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found
   // Text that has given its name to a field does not name a second one.
   const spoken = new Set<string>();
   const add: Add = (kind, box, label, more) => {
-    const name = nameFrom(label);
-    if (more.from !== "tick") spoken.add(label);
+    const parts = typeof label === "string" ? [label] : label;
+    const name = parts.map(nameFrom).filter(Boolean).join(", ");
+    if (more.from !== "tick") for (const part of parts) spoken.add(part);
     const signature = (kind === "Text" || kind === "Paragraph") && isSignature(name);
-    found.push({ x: box.x, y: box.y, w: box.w, h: box.h, kind: signature ? "Signature" : kind, name, required: isNeeded(label), ...more });
+    found.push({ x: box.x, y: box.y, w: box.w, h: box.h, kind: signature ? "Signature" : kind, name, required: parts.some(isNeeded), ...more });
   };
 
   // Every small box, whether it stands alone or was made of four lines.
@@ -207,9 +208,35 @@ function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found
     return best;
   };
 
+  /** The text in front of a box, up to so far away, unless another box stands between them. */
+  const inFront = (box: Box, reach: number): Word | undefined =>
+    text
+      .filter((word) => right(word) <= box.x + 4 && box.x - right(word) < reach && along(word.y, bottom(word), box.y - 2, bottom(box) + 2) > 0.6 && !holders(word).length)
+      .sort((a, b) => right(b) - right(a))
+      .find((word) => !blocks.some((one) => one !== box && one.x > right(word) - 3 && right(one) < box.x + 3 && along(one.y, bottom(one), word.y, bottom(word)) > 0.5));
+  /** A label with what it belongs to: "EUR" says too little about a box, and what stands in front of it says more. */
+  const spelled = (label: Word | undefined): string | string[] => {
+    const before = label && unit.test(nameFrom(label.text)) ? inFront(label, 400) : undefined;
+    return before && label ? [before.text, label.text] : (label?.text ?? "");
+  };
+  /** What a row of boxes is called by the text in front of it. If that is far away, every row below and above has to have one too. */
+  const rowName = remembered((first) => {
+    const close = inFront(first, 120);
+    if (close && close.w < 200) return { text: close.text };
+    const list = [first, ...table.next.up(first), ...table.next.down(first)].map((one) => inFront(one, 400));
+    const [own] = list;
+    return { text: own && list.length > 1 && list.every((one) => one && Math.abs(one.x - own.x) < near) ? own.text : "" };
+  });
+  /** What a column of boxes is called by the text over the highest of them. */
+  const columnName = remembered((cell) => {
+    const top = table.next.up(cell).at(-1) ?? cell;
+    const over = text.filter((word) => top.y - bottom(word) > -4 && top.y - bottom(word) < 16 && word.x >= top.x - 6 && right(word) <= right(top) + 6 && !holders(word).length);
+    return { text: over.sort((a, b) => bottom(b) - bottom(a))[0]?.text ?? "" };
+  });
+
   for (const { run, cells: row } of rows) {
     if (!row.every((one) => isEmpty({ x: one.x + 1, y: one.y + 1, w: one.w - 2, h: one.h - 2 }))) continue;
-    add("Text", run, labelFor(run)?.text ?? "", { from: "box", cells: row.length });
+    add("Text", run, spelled(labelFor(run)), { from: "box", cells: row.length });
   }
 
   for (const cell of cells) {
@@ -224,8 +251,12 @@ function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found
       }
       // The corner between the heads of the rows and of the columns stays empty.
       if (!start && !head && table.next.right(cell).some((one) => within(one).length) && table.next.down(cell).some((one) => within(one).length)) continue;
-      const both = head && start && !/^\d+\.?$/.test(start) ? `${nameFrom(start)}, ${nameFrom(head)}` : head || start;
-      add(cell.h >= 38 ? "Paragraph" : "Text", cell, both || labelFor(cell)?.text || "", { from: "box" });
+      // The names of rows and columns may also stand outside of the lines.
+      const row = [...table.next.left(cell).toReversed(), cell, ...table.next.right(cell)];
+      const column = head || (row.length > 1 && row.every((one) => columnName(one).text) ? columnName(cell).text : "");
+      const line = start || (column ? rowName(row[0]).text : "");
+      const both = [/^\d+\.?$/.test(line) && column ? "" : line, column].filter(Boolean);
+      add(cell.h >= 38 ? "Paragraph" : "Text", cell, both.length ? both : spelled(labelFor(cell)), { from: "box" });
       continue;
     }
     // A caption along the upper edge leaves the rest of the box to write in.
@@ -280,6 +311,10 @@ function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found
     // "____ (name)" explains itself after the blank.
     const next = text.find((one) => one.x >= line.to - 2 && one.x - line.to < 14 && bottom(one) > line.at - 9 && one.y < line.at + 1);
     const behind = next && (/^\(/.test(next.text) ? { ...next, text: next.text.match(/^\(([^)]*)/)?.[1] ?? "" } : ahead ? undefined : { ...next, text: next.text.split(" ").slice(0, 6).join(" ") });
+    // A sentence may break right before its blank. Then the words in front of it end the line above.
+    const above = next && !ahead && !/^\(/.test(next.text) ? text.filter((one) => bottom(one) < line.at - 6 && line.at - bottom(one) < 2.6 * next.h + 6).sort((a, b) => right(b) - right(a)) : [];
+    const [last] = above;
+    const broken = last && right(last) > line.to + 40 && line.from < Math.min(...above.map((one) => one.x)) + 6 && !/[.:;!?。]$/.test(last.text) ? { ...last, text: last.text.split(" ").slice(-6).join(" ") } : undefined;
     const below = text.find((one) => one.y >= line.at - 1 && one.y - line.at < 9 && one.w <= wide * 1.15 && one.h <= 13 && one.x + one.w / 2 > line.from - 4 && one.x + one.w / 2 < line.to + 4);
     const over = labelFor({ x: line.from, y: line.at - Math.min(space, 20), w: wide, h: Math.min(space, 20) }, 16);
     if (stack.length > 1 && !(below && !ahead)) {
@@ -291,19 +326,21 @@ function spot({ marks, words, taken }: Required<Search>, mirror: boolean): Found
       continue;
     }
     // A rule across the page with a small text below it closes a page, it is not for writing.
-    const label = (next && /^\(/.test(next.text) ? behind : undefined) ?? ahead ?? behind ?? (below && (wide < width * 0.62 || isSignature(below.text)) ? below : undefined) ?? (wide < width * 0.8 || /[:?*]\s*$/.test(over?.text ?? "") ? over : undefined);
+    const label = (next && /^\(/.test(next.text) ? behind : undefined) ?? ahead ?? broken ?? behind ?? (below && (wide < width * 0.62 || isSignature(below.text)) ? below : undefined) ?? (wide < width * 0.8 || /[:?*]\s*$/.test(over?.text ?? "") ? over : undefined);
     if (space < 9 || (!label && (wide > width * 0.55 || text.length > 0))) continue;
     written.add(line);
     const h = Math.min(space, isSignature(label?.text ?? "") ? 34 : 18);
-    add("Text", { x: line.from, y: line.at - h, w: wide, h }, label?.text ?? "", { from: "line" });
+    add("Text", { x: line.from, y: line.at - h, w: wide, h }, spelled(label), { from: "line" });
   }
 
-  addTicks(ticks, text, cells, spoken, add);
+  addTicks(ticks, text, cells, table, spoken, add);
   const settled = found.filter((one) => !taken.some((box) => shared(one, box) > 0.35)).filter((one, index, list) => !list.slice(0, index).some((other) => shared(one, other) > 0.45));
   // Boxes in one row of a scan are never quite level. They are still read as a row.
   return readingOrder(settled);
 }
 
+/** Boxes that stand so close to each other that no text fits between them belong together like the cells of a table. */
+const loose = 8;
 type Way = "left" | "right" | "up" | "down";
 type Table = { /** What is written in a cell. */ within: (cell: Box) => Word[]; /** The cells that follow a cell in each direction. */ next: Record<Way, (cell: Box) => Box[]> };
 /** Finds the cells that follow a cell in one direction, as long as each touches the next. */
@@ -325,16 +362,22 @@ function neighbours(cells: readonly Box[], way: Way): (cell: Box) => Box[] {
     const linked = new Set<Box>();
     for (let at: Box | undefined = cell; at; ) {
       const last: Box = at;
-      at = list.find((one) => !linked.has(one) && Math.abs(isAhead ? start(one) - end(last) : end(one) - start(last)) < near + 1);
+      at = list.find((one) => {
+        const gap = isAhead ? start(one) - end(last) : start(last) - end(one);
+        return !linked.has(one) && gap > -near - 1 && gap < loose;
+      });
       if (at) linked.add(at);
     }
     return [...linked];
   });
 }
 
-/** In a table, a cell is named by the start of its row and the head of its column. */
+/** In a table, a cell is named by the start of its row and the head of its column. The prices and numbers in between name nothing. */
 function tableNames(cell: Box, { within, next }: Table): { start: string; head: string } {
-  const said = (list: readonly Box[]) => list.map((one) => join(within(one))).find(Boolean) ?? "";
+  const said = (list: readonly Box[]) => {
+    const texts = list.map((one) => join(within(one))).filter(Boolean);
+    return texts.find((one) => !isFigure(one)) ?? texts[0] ?? "";
+  };
   return { start: said(next.left(cell).toReversed()), head: said(next.up(cell)) };
 }
 
@@ -361,24 +404,78 @@ function isHead(cell: Box, { within, next }: Table): boolean {
   return row.some((one) => hasEmpty(one, "down")) || column.some((one) => hasEmpty(one, "right"));
 }
 
-type Add = (kind: Found["kind"], box: Box, label: string, more: Partial<Found> & { from: Found["from"] }) => void;
-function addTicks(ticks: readonly { box: Box; round: boolean }[], text: readonly Word[], cells: readonly Box[], spoken: ReadonlySet<string>, add: Add): void {
-  const level = (word: Word, box: Box) => along(word.y, bottom(word), box.y - 1, bottom(box) + 1) > 0.5;
+/** The parts of a label are a list where they stand apart, such as the start of a row and the head of a column. */
+type Add = (kind: Found["kind"], box: Box, label: string | string[], more: Partial<Found> & { from: Found["from"] }) => void;
+type Tick = { box: Box; round: boolean };
+const isLevel = (word: Word, box: Box) => along(word.y, bottom(word), box.y - 1, bottom(box) + 1) > 0.5;
+
+/**
+ * What stands over the columns of a block of buttons, as in "very good, good,
+ * fair, poor". There the answers are printed once, and not beside each button.
+ */
+function headsOf(lines: readonly Tick[][], text: readonly Word[], cells: readonly Box[], table: Table): Map<Tick, Word> {
+  const heads = new Map<Tick, Word>();
+  /** The head of the table column in which a button stands by itself. */
+  const inTable = ({ box }: Tick): Word | undefined => {
+    const cell = cells.find((one) => inside(box, one, 1) && one.w * one.h < 40 * box.w * box.h);
+    const top = cell && !table.within(cell).length ? table.next.up(cell).findLast((one) => table.within(one).length) : undefined;
+    return top && { ...top, text: join(table.within(top)) };
+  };
+  /** The words on the line above the first buttons, if there is one for each of them, or what stands over each. */
+  const over = (line: readonly Tick[], top: number): (Word | undefined)[] => {
+    const above = text.filter((word) => bottom(word) <= top + 2 && top - bottom(word) < 40 && right(word) > line[0].box.x - 4).sort((a, b) => bottom(b) - bottom(a));
+    const level = above.filter((word) => above[0] && Math.abs(bottom(word) - bottom(above[0])) < 3).sort((a, b) => a.x - b.x);
+    const columns = line.map(({ box }) => box.x + box.w / 2);
+    if (level.length === line.length && level.every((word, at) => word.x < (columns[at + 1] ?? Number.POSITIVE_INFINITY) && right(word) > (columns[at - 1] ?? Number.NEGATIVE_INFINITY)) && !above.some((word) => !level.includes(word) && bottom(word) > level[0].y - 4)) return level;
+    const apart = Math.min(...columns.slice(1).map((x, at) => x - columns[at]));
+    return columns.map((x) => {
+      const [low, high] = above.filter((word) => Math.abs(word.x + word.w / 2 - x) < apart / 2);
+      return low && high && low.y - bottom(high) < 0.6 * low.h ? { ...low, y: high.y, h: bottom(low) - high.y, text: `${high.text} ${low.text}` } : low;
+    });
+  };
+  let block: { columns: number[]; words: (Word | undefined)[]; end: number } | undefined;
+  for (const line of lines) {
+    const isSpoken = line.some(({ box }, at) => text.some((word) => isLevel(word, box) && word.x > right(box) - 1 && word.x < (line[at + 1]?.box.x ?? right(box) + 34)));
+    if (line.length < 2 || isSpoken) {
+      block = undefined;
+      continue;
+    }
+    const columns = line.map(({ box }) => box.x + box.w / 2);
+    const top = line[0].box.y;
+    if (!(block && block.columns.length === columns.length && top - block.end < 60 && columns.every((x, at) => Math.abs(x - (block?.columns[at] ?? 0)) < 5))) {
+      const words = line.map(inTable);
+      block = { columns, words: words.every(Boolean) ? words : over(line, top), end: 0 };
+    }
+    block.end = bottom(line[0].box);
+    for (const [at, tick] of line.entries()) {
+      const word = block.words.every(Boolean) ? block.words[at] : undefined;
+      if (word) heads.set(tick, word);
+    }
+  }
+  return heads;
+}
+
+function addTicks(ticks: readonly Tick[], text: readonly Word[], cells: readonly Box[], table: Table, spoken: ReadonlySet<string>, add: Add): void {
+  const level = isLevel;
   // Boxes that stand side by side share one habit: their words come after them, or before.
-  const lines: { box: Box; round: boolean }[][] = [];
+  const lines: Tick[][] = [];
   for (const tick of ticks) {
     const line = lines.find((one) => Math.abs(middle(one[0].box) - middle(tick.box)) < 5);
     if (line) line.push(tick);
     else lines.push([tick]);
   }
-  type Named = { box: Box; round: boolean; label?: Word; line: number };
+  for (const line of lines) line.sort((a, b) => a.box.x - b.box.x);
+  const heads = headsOf(lines, text, cells, table);
+  type Named = Tick & { label?: Word; head?: Word; line: number };
   const named: Named[] = [];
   lines.forEach((line, index) => {
-    line.sort((a, b) => a.box.x - b.box.x);
     const last = line[line.length - 1].box;
     const cell = cells.find((one) => inside(last, one, 1) && one.w > 60);
     const after = text.some((word) => level(word, last) && word.x > right(last) - 1 && word.x - right(last) < 34 && (!cell || word.x < right(cell)));
-    line.forEach(({ box, round }, at) => {
+    line.forEach((tick, at) => {
+      const { box, round } = tick;
+      const head = heads.get(tick);
+      if (head) return void named.push({ box, round, head, line: index });
       const from = at ? right(line[at - 1].box) : Number.NEGATIVE_INFINITY;
       const to = line[at + 1]?.box.x ?? Number.POSITIVE_INFINITY;
       const beside = after
@@ -388,21 +485,25 @@ function addTicks(ticks: readonly { box: Box; round: boolean }[], text: readonly
     });
   });
   const used = new Set(named.map((one) => one.label));
+  const headed = new Set([...heads.values()].map((one) => one.text));
   /** The question that a row or a column of buttons answers. */
   const question = (group: readonly Named[]): string => {
     const first = group[0].box;
     const start = Math.min(...group.map((one) => Math.min(one.box.x, one.label?.x ?? one.box.x)));
-    const top = Math.min(...group.map((one) => one.box.y));
-    const free = text.filter((word) => !used.has(word) && !spoken.has(word.text));
-    const ahead = free.filter((word) => level(word, first) && right(word) <= start + 2 && start - right(word) < 240).sort((a, b) => right(b) - right(a))[0];
+    const top = Math.min(...group.map((one) => one.head?.y ?? one.box.y));
+    const free = text.filter((word) => !used.has(word) && !spoken.has(word.text) && !headed.has(word.text));
+    const ahead = free.filter((word) => level(word, first) && right(word) <= start + 2 && start - right(word) < (group[0].head ? 400 : 240)).sort((a, b) => right(b) - right(a))[0];
     const over = free.filter((word) => bottom(word) <= top + 2 && top - bottom(word) < 26 && word.x < right(first) + 40 && right(word) > start - 20).sort((a, b) => bottom(b) - bottom(a))[0];
     return (ahead ?? over)?.text ?? "";
   };
   const done = new Set<Named>();
+  const answerOf = (one: Named) => nameFrom((one.label ?? one.head)?.text ?? "");
+  /** The room between two answers that stand side by side. */
+  const between = (one: Named, next: Named) => Math.min(next.box.x, next.label?.x ?? next.box.x) - Math.max(right(one.box), one.label ? right(one.label) : 0);
   for (const one of named) {
     if (done.has(one)) continue;
     const row = named.filter((other) => !done.has(other) && other.line === one.line && other.round === one.round && other.box.x >= one.box.x);
-    const answers = row.slice(0, 2).map((other) => nameFrom(other.label?.text ?? ""));
+    const answers = row.slice(0, 2).map(answerOf);
     const pair = answers.length === 2 && ((yes.test(answers[0]) && no.test(answers[1])) || (no.test(answers[0]) && yes.test(answers[1])));
     let group: Named[] = [];
     if (one.round) {
@@ -415,17 +516,26 @@ function addTicks(ticks: readonly { box: Box; round: boolean }[], text: readonly
           if (next.round && !done.has(next) && next !== one && Math.abs(next.box.x - last.x) < 4 && step > 4 && step < 44) group.push(next);
         }
       }
-    } else if (pair) group = row.slice(0, 2);
+    } else if (pair) {
+      group = row.slice(0, 2);
+      // "Yes, no, perhaps": a short answer that follows as closely belongs to them.
+      for (const next of row.slice(2)) {
+        const last = group[group.length - 1];
+        const answer = answerOf(next);
+        if (!answer || answer.length > 24 || between(last, next) > between(group[0], group[1]) * 1.4 + 6) break;
+        group.push(next);
+      }
+    }
     if (group.length > 1) {
       const label = question(group);
       for (const [index, button] of group.entries()) {
         done.add(button);
-        add("Radio", button.box, label, { from: "tick", option: nameFrom(button.label?.text ?? "") || String(index + 1), group: Math.round(one.box.y * 1000 + one.box.x) });
+        add("Radio", button.box, label, { from: "tick", option: answerOf(button) || String(index + 1), group: Math.round(one.box.y * 1000 + one.box.x) });
       }
       continue;
     }
     done.add(one);
-    // A long statement goes on over several lines; the first one names the box.
-    add("Checkbox", one.box, one.label?.text ?? "", { from: "tick" });
+    // Of square boxes several may be ticked, so each is a field of its own. A long statement goes on over several lines; the first one names the box.
+    add("Checkbox", one.box, one.head ? [question([one]), one.head.text] : (one.label?.text ?? ""), { from: "tick" });
   }
 }

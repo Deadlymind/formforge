@@ -24,6 +24,7 @@ export interface Control extends Rect {
   required: boolean;
   readOnly: boolean;
   outline: boolean;
+  /** The size of its letters in points. 0 leaves it to the box. */
   font: number;
   typeface: Typeface;
   align: Align;

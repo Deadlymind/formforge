@@ -1,5 +1,6 @@
 // Writes what the built-in fonts of PDF readers cannot: Arabic, Japanese,
 // Russian and all the others are painted with the fonts of this device.
+import { picture } from "@/kit/picture";
 import { type Typeface, clamp } from "./model";
 import { isRightToLeft, isWestern, leading, type Measure, measureText, type Painter, type Pen } from "./text";
 
@@ -57,10 +58,11 @@ const paint: Painter = async ({ lines, size, width, height, color, typeface, bol
       context.fillText(line, align === "right" ? width : align === "center" ? width / 2 : 0, middle ? height / 2 + size * 0.36 : (at * leading + 0.97) * size, width);
     });
   }
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
-  canvas.width = 0;
-  if (!blob) throw new Error("No picture");
-  return new Uint8Array(await blob.arrayBuffer());
+  try {
+    return new Uint8Array(await (await picture(canvas)).arrayBuffer());
+  } finally {
+    canvas.width = 0;
+  }
 };
 
 export const browserPen: Pen = { measure, paint };

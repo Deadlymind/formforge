@@ -1,6 +1,7 @@
 // Reads the fields of a PDF form, from this app or any other: what they are
 // called, where they are, what they allow and what has been filled in.
-import { AnnotationFlags, decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, type PDFObject, type PDFPage, PDFRawStream, PDFRef, PDFString } from "pdf-lib";
+import { AnnotationFlags, decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, type PDFObject, type PDFPage, PDFRawStream, PDFRef, PDFString, PDFWidgetAnnotation } from "pdf-lib";
+import { borderOf } from "./appearance";
 import { type Align, type Geometry, maxPages, PdfInputError, type Rect, type Typeface } from "./model";
 import { geometryOf, seenRect } from "./page";
 
@@ -11,7 +12,10 @@ export type Place = {
   /** The name of the ticked state, for boxes and radio buttons. */
   state?: string;
   hidden: boolean;
-  outline: boolean;
+  /** How wide its border is in points, or 0. */
+  border: number;
+  /** Whether its contents stand the way the page is read. */
+  upright: boolean;
   dict: PDFDict;
   ref?: PDFRef;
 };
@@ -43,6 +47,8 @@ export type FormField = {
   places: Place[];
   dict: PDFDict;
   ref?: PDFRef;
+  /** The field at the top of its family, if the form does not list it. Then it only stands on a page. */
+  unlisted?: PDFRef;
 };
 
 export async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
@@ -58,11 +64,20 @@ export async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
 const key = (name: string) => PDFName.of(name);
 /** The text in a string, a name or a stream. */
 export const textOf = (value: PDFObject | undefined): string | undefined => {
-  if (value instanceof PDFString || value instanceof PDFHexString) return value.decodeText();
+  if (value instanceof PDFString || value instanceof PDFHexString) {
+    const bytes = value.asBytes();
+    // Newer files may write UTF-8, and say so with these three bytes.
+    return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? new TextDecoder().decode(bytes) : value.decodeText();
+  }
   if (value instanceof PDFName) return value.decodeText();
   // Long answers may be stored as a stream.
-  if (value instanceof PDFRawStream) return PDFHexString.of([...decodePDFRawStream(value).decode()].map((byte) => byte.toString(16).padStart(2, "0")).join("")).decodeText();
+  if (value instanceof PDFRawStream) return textOf(PDFHexString.of(Array.from(decodePDFRawStream(value).decode(), (byte) => byte.toString(16).padStart(2, "0")).join("")));
   return undefined;
+};
+/** The name of a state that is ticked, or nothing. */
+const ticked = (value: PDFObject | undefined): string | undefined => {
+  const state = textOf(value);
+  return state === "Off" ? undefined : state || undefined;
 };
 
 /** The words in the name of a ticked state. Newer programs write such names in UTF-8, others in Latin letters. */
@@ -129,18 +144,21 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
     const state = normal instanceof PDFDict ? normal.keys().find((name) => name !== key("Off")) : undefined;
     const flag = numberOf(dict.lookup(key("F"))) ?? 0;
     const look = dict.lookup(key("MK"));
+    const turn = look instanceof PDFDict ? (numberOf(look.lookup(key("R"))) ?? 0) : 0;
     return {
       page,
       rect: seenRect({ x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }, shapes[page]),
-      state: state?.decodeText(),
+      // A box that was never drawn says at least which state it is in.
+      state: state?.decodeText() ?? ticked(dict.lookup(key("AS"))),
       hidden: (flag & (AnnotationFlags.Hidden | AnnotationFlags.NoView)) !== 0,
-      outline: look instanceof PDFDict && look.has(key("BC")),
+      border: borderOf(PDFWidgetAnnotation.fromDict(dict)),
+      upright: (turn - shapes[page].rotation) % 360 === 0,
       dict,
       ref,
     };
   };
 
-  const describe = (field: Found, name: string, widgets: Found[]): void => {
+  const describe = (field: Found, name: string, widgets: Found[], unlisted?: PDFRef): void => {
     const { dict, ref } = field;
     const type = inherited(dict, "FT");
     const flag = numberOf(inherited(dict, "Ff")) ?? 0;
@@ -169,11 +187,11 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
       for (const place of places) {
         // Names of states are often mere numbers, and the words stand in a list beside them.
         const at = widgets.findIndex((one) => one.dict === place.dict);
-        place.state ??= kind === "Radio" ? String(at) : "Yes";
+        place.state ??= kind === "Radio" ? String(at) : (ticked(given) ?? "Yes");
         if (!options.some((one) => one.value === place.state)) options.push({ value: place.state, label: textOf(entries[at]) ?? wordsOf(place.state) });
       }
-      const state = textOf(given) ?? places.map((place) => textOf(place.dict.lookup(key("AS")))).find((one) => one && one !== "Off");
-      if (state && state !== "Off") value = [state];
+      const state = given ? ticked(given) : places.map((place) => ticked(place.dict.lookup(key("AS")))).find(Boolean);
+      if (state) value = [state];
     } else if (type === key("Sig")) {
       kind = "Signature";
       if (given) value = ["signed"];
@@ -202,15 +220,17 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
       limit: kind === "Text" || kind === "Paragraph" ? numberOf(inherited(dict, "MaxLen")) : undefined,
       comb: kind === "Text" && has(flags.comb),
       align: align === 2 ? "right" : align === 1 ? "center" : "left",
-      size: Math.abs(Number(size)) || 0,
+      // An answer that needed smaller letters left a note of the size that was meant.
+      size: Math.abs(Number(size)) || numberOf(dict.lookup(key("FormForge"))) || 0,
       typeface: sourceOf((font instanceof PDFDict ? textOf(font.lookup(key("BaseFont"))) : undefined) ?? fontKey),
       places,
       dict,
       ref,
+      unlisted,
     });
   };
 
-  const walk = (field: Found, above: string, depth: number): void => {
+  const walk = (field: Found, above: string, depth: number, unlisted?: PDFRef): void => {
     const { dict } = field;
     if (seen.has(dict) || depth > 32) return;
     seen.add(dict);
@@ -226,10 +246,10 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
       }
     }
     const children = below.filter((kid) => kid.dict.has(key("T")));
-    for (const child of children) walk(child, name, depth + 1);
+    for (const child of children) walk(child, name, depth + 1, unlisted);
     if (children.length) return;
     for (const widget of below) seen.add(widget.dict);
-    describe(field, name, below.length ? below : [field]);
+    describe(field, name, below.length ? below : [field], unlisted);
   };
 
   const list = form?.lookup(key("Fields"));
@@ -250,9 +270,30 @@ export function readForm(doc: PDFDocument): { pages: Geometry[]; fields: FormFie
       if (!(parent instanceof PDFDict)) break;
       top = { dict: parent, ref: entry instanceof PDFRef ? entry : undefined };
     }
-    if (!seen.has(top.dict)) walk(top, "", 0);
+    if (!seen.has(top.dict)) walk(top, "", 0, top.ref);
   }
   return { pages: shapes, fields };
+}
+
+/**
+ * Many programs have no signature of their own. People then sign with a pen, a
+ * stamp or a text that lies over the field, and the field itself stays empty.
+ */
+export function isSignedOver(doc: PDFDocument, { places }: Pick<FormField, "places">): boolean {
+  return places.some(({ page, rect }) => {
+    const { node } = doc.getPage(page);
+    const shape = geometryOf(doc.getPage(page));
+    const annotations = node.lookup(key("Annots"));
+    return Array.from({ length: annotations instanceof PDFArray ? annotations.size() : 0 }, (_, at) => (annotations as PDFArray).lookup(at)).some((one) => {
+      const box = one instanceof PDFDict && ["Ink", "Stamp", "FreeText"].some((kind) => one.lookup(key("Subtype")) === key(kind)) ? one.lookup(key("Rect")) : undefined;
+      if (!(box instanceof PDFArray) || box.size() < 4) return false;
+      const [x0, y0, x1, y1] = [0, 1, 2, 3].map((at) => numberOf(box.lookup(at)) ?? 0);
+      const own = seenRect({ x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) }, shape);
+      const w = Math.min(own.x + own.w, rect.x + rect.w) - Math.max(own.x, rect.x);
+      const h = Math.min(own.y + own.h, rect.y + rect.h) - Math.max(own.y, rect.y);
+      return w > 0 && h > 0 && w * h > 0.3 * Math.min(own.w * own.h, rect.w * rect.h);
+    });
+  });
 }
 
 /** Whether there are neither words nor pictures on a page: it is empty, or nothing but ruled. */

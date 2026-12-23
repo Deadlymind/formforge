@@ -83,8 +83,8 @@ export function Returns({ composed, made }: { composed: Composed; made: Made | n
   const missing = rows.slice(0, done).reduce((sum, row) => sum + row.missing, 0);
   const download = async () => {
     if (!current) return;
-    const { toCsv } = await import("@/engine/table");
-    save(new Blob([toCsv(current.table, { file: t("File"), missing: t("missing") })], { type: "text/csv" }), `${t("answers")}.csv`);
+    const { toXlsx, xlsxType } = await import("@/engine/xlsx");
+    save(new Blob([toXlsx(current.table, { file: t("File"), missing: t("missing"), sheet: t("Answers") })], { type: xlsxType }), `${t("answers")}.xlsx`);
   };
 
   return (

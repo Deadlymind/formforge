@@ -545,6 +545,13 @@
     gap: 48px;
   }
 }
+/* In a low window the page gets smaller, so that the buttons below it stay in sight. */
+@media (min-width: 861px) and (max-height: 758px) {
+  .order-paper {
+    width: min(100% - 10px, max(180px, (100dvh - 292px) / 1.415));
+    margin-inline-start: auto;
+  }
+}
 @media (max-width: 860px) {
   .order {
     grid-template-columns: minmax(0, 1fr);
@@ -672,17 +679,17 @@
   .lamp-text > p {
     margin-top: 0;
   }
-  /* The window follows the lamp, or nobody could read the page. */
+  /* The window follows the lamp once it would leave it. Until then the start of the page stays in sight. */
   .lamp-window {
     overflow: hidden;
     margin-inline: -16px;
   }
   .lamp-sheet {
     width: 150vw;
-    translate: clamp(-50vw, calc(80vw - var(--at)), 0px) 0;
+    translate: clamp(-50vw, calc(96vw - var(--at)), 0px) 0;
   }
   [dir="rtl"] .lamp-sheet {
-    translate: clamp(-50vw, calc(20vw - var(--at)), 0px) 0;
+    translate: clamp(-50vw, calc(4vw - var(--at)), 0px) 0;
   }
   .lamp-names {
     grid-auto-rows: auto;

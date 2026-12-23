@@ -3,7 +3,7 @@
 import { ChevronDown, PenLine } from "lucide-react";
 import { type Control, choicesOf, type Rect } from "@/engine/model";
 import { browserPen, stacks } from "@/engine/paint";
-import { leading, wrap } from "@/engine/text";
+import { leading, roomIn, settle, wrap } from "@/engine/text";
 
 /** What stands in a field, or on the page, before anybody has filled anything in. */
 export function textIn({ kind, value, choices }: Control): string {
@@ -31,15 +31,17 @@ export function Face({ control, box, scale }: { control: Control; box: Rect; sca
   }
   const text = textIn(control);
   const cells = control.comb && control.limit && kind === "Text" ? control.limit : 0;
-  const style = { font: `400 ${font * scale}px/1.2 ${stacks[typeface]}`, textAlign: align } as const;
+  // As large as in the PDF, where a long text is written smaller.
+  const fit = settle(text, font, roomIn(box.w, box.h, control.outline ? 1 : 0, { multiline: kind === "Paragraph", cells: cells || undefined }), (part, points) => browserPen.measure(part, points, typeface));
+  const style = { "--edge": control.outline ? 3 : 2, font: `400 ${fit.size * scale}px/${leading} ${stacks[typeface]}`, textAlign: align } as React.CSSProperties;
   const small = Math.max(9, Math.min(13, Math.min(box.h * 0.62, 10.5) * scale));
   return (
     <>
       {cells ? <span className="face-comb" style={{ backgroundSize: `${100 / cells}% 100%` }} /> : null}
       {text ? (
         <span className="face-text" aria-hidden="true" data-kind={kind} style={style}>
-          {cells
-            ? [...text].slice(0, cells).map((letter, at) => (
+          {fit.cells
+            ? [...text].map((letter, at) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: letters in their boxes
                 <span key={at} className="face-letter" style={{ width: `${100 / cells}%` }}>
                   {letter}
