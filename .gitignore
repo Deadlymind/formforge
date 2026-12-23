@@ -40,11 +40,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# copied from pdfjs-dist before every build
 /public/pdfjs/
-/public/workers/
-
-# browser tests
-/e2e/.report
-/e2e/.results
-/e2e/.shots

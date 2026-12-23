@@ -1,50 +1,19 @@
-![The home page of FormForge: a form whose answers build a PDF form beside it](.github/screenshot.jpg)
-
 # FormForge
 
-**[formforge.deadlymind.com](https://formforge.deadlymind.com)**
+[Open FormForge](https://formforge.deadlymind.com) · [More free tools](https://deadlymind.com/en/loadout)
 
-FormForge makes PDFs that people can fill in, sign and send back. It covers the whole way of a form: making it, finding its boxes, setting it up, filling it in and collecting the answers. Everything happens in the browser, and no file is uploaded.
+Turn a PDF into a fillable form. Open a PDF, add fields on each page and adjust their sizes. The new PDF keeps the original pages and adds interactive form controls.
 
-## What it can do
+## Running locally
 
-- **Make a form from a few ticks.** The home page is itself a form. What you tick and type there builds a real PDF form next to it, which you can sign, download or open in the editor. Or start with an empty page and draw the fields yourself: their names are printed beside them.
-- **Find the boxes on a page.** Open a PDF, a scan or a photo. Lines, boxes, table cells, tick boxes and round buttons are found and marked in pencil, named after the words beside them where the page has text. Take one, or all of them.
-- **Set up fields.** Text, paragraphs, tick boxes, questions with one answer, drop-down lists, signatures and printed text. Each has a name, a size in points and its own settings: required, read only, character limit, one box for each character, typeface, alignment, border, a hint and a first value. Fields snap to their neighbours, line up, copy to other pages and undo.
-- **Set the order of the Tab key** by dragging the list of fields, or have it sorted into reading order.
-- **Edit forms from other programs.** Their fields stay as they are, or can be taken over and changed.
-- **Fill in and sign.** On the page itself or as a list of questions. Signatures are drawn or typed. A copy can be printed flat, so that its answers can no longer be changed.
-- **Collect what comes back.** Drop a pile of filled PDFs and get one table with every answer, with the missing ones marked. Forms that someone joined into one file are taken apart again. It leaves as CSV or goes to a spreadsheet by copy and paste.
+Use Node.js 26.15.1 and npm 12. Run `npm ci` and `npm run dev`, then open http://localhost:3000.
 
-It speaks 20 languages, including Arabic and Urdu from right to left, works offline once it has been loaded, has a dark theme, and can be used with the keyboard alone. PDFs may have up to 300 pages and 40 MB, with up to 250 new fields.
+## Quality checks
 
-## Privacy
+Run `npm run check` for Biome lint, strict TypeScript, Vitest and a production static build. The tool and its tests live in `src/tool`. The shell, metadata and theme live in `src/app`.
 
-There is no server that could receive a file, no account and no tracking. Unfinished work is kept in the browser's own storage, so that a closed tab loses nothing. The privacy page lists what is stored and clears it.
+## Privacy and deployment
 
-A few things it does not do: it does not read handwriting or printed text from photos, its signatures are pictures and not digital certificates, and it does not run scripts inside PDFs.
+All processing happens in the browser. There is no application server, account, analytics SDK or file upload. Fonts ship with the site. Shared or downloaded files may contain your content.
 
-## How it is built
-
-A static site made with Next.js, React and strict TypeScript. [pdf-lib](https://github.com/Hopding/pdf-lib) reads and writes PDFs, [PDF.js](https://github.com/mozilla/pdf.js) shows them. Both load only when they are needed. The parts below are written for this project:
-
-- **The finder** (`src/engine/find`) reads the drawing commands of a page, applies their transformations and reduces them to lines and boxes. A scan has no such commands, so its pixels are used: the paper is told from the ink tile by tile, the tilt is the angle at which the ink falls into the fewest rows, and long thin runs of ink are lines. This runs in a worker. Both ways end in the same marks, and one set of rules decides which of them are places to write in, and which words name them.
-- **The writer** (`src/engine/write.ts`, `appearance.ts`) adds real AcroForm fields without redrawing the page, on pages that are turned or cropped as well, and writes the order of the Tab key into the file.
-- **Every script.** The fonts built into PDF readers know western letters only. Other scripts are painted with the fonts of the device, and the same text is laid over the picture unseen, so that it can be searched, copied and read aloud.
-- **Signatures** (`src/engine/ink.ts`) are outlines: thin where the hand was fast and thick where it was slow, stored in the PDF as a vector.
-- **The table** (`src/engine/table.ts`) joins forms by the names of their fields, keeps questions that only some forms have in their place, and guards spreadsheets against answers that look like formulas.
-
-The engine has no user interface in it and is tested on its own. The folders beside it are the pages: `src/home`, `src/editor`, `src/fill`, `src/collect` and `src/site` for the frame around them. `src/kit` is shared with the other apps of [Loadout](https://deadlymind.com/en/loadout).
-
-## Development
-
-Node.js 26.15.1 and npm 12:
-
-```sh
-npm ci
-npm run dev      # http://localhost:3000
-npm run check    # lint, types, unit tests and the static build
-npm run e2e      # the built site in a real browser, with Playwright
-```
-
-The site is the content of `out/`. A push to `main` checks the project and publishes it as an archive with a SHA-256 checksum. No secrets are needed.
+Serve the contents of `out/` at the website root. On a push to main, GitHub Actions checks the project and publishes the static site archive and SHA-256 checksum to the live release. No deployment secrets are needed.
