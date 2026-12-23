@@ -95,7 +95,7 @@ function frameOf(widget: PDFWidgetAnnotation): Frame {
   const given = widget.getBorderStyle();
   const old = widget.dict.lookup(PDFName.of("Border"));
   const last = old instanceof PDFArray && old.size() > 2 ? old.lookup(2) : undefined;
-  const thick = given ? given.getWidth() : last instanceof PDFNumber ? last.asNumber() : 1;
+  const thick = given?.getWidth() ?? (last instanceof PDFNumber ? last.asNumber() : 1);
   const style = given?.dict.lookup(PDFName.of("S"));
   return { box, turn, ...adjustDimsForRotation(box, turn), line, ground: componentsToColor(look?.getBackgroundColor()), border: line ? Math.max(0, thick) : 0, style: style instanceof PDFName ? style.decodeText() : "S" };
 }
