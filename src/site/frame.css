@@ -257,13 +257,16 @@ main:focus {
   }
 }
 @media (pointer: coarse) {
-  .top-tools .ld-lang,
-  .top-tools .k-loadout {
+  .top .top-tools .ld-lang,
+  .top .top-tools .k-loadout {
     min-width: 44px;
     height: 44px;
   }
 }
 @media (max-width: 430px) {
+  .top {
+    gap: 0;
+  }
   /* The word has no room here. Without it the button is as wide as its neighbours. */
   .menu-button > span {
     position: absolute;
@@ -271,6 +274,21 @@ main:focus {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+@media (max-width: 349px) {
+  /* The name of the app stays whole here too. */
+  .top {
+    padding-inline-end: 2px;
+  }
+  .brand {
+    gap: 7px;
+    padding-inline: 10px 2px;
+  }
+  .top .top-tools > :is(.ld-lang, button) {
+    flex: none;
+    width: 40px;
+    min-width: 40px;
   }
 }
 @media (max-width: 480px) {

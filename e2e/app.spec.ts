@@ -107,6 +107,12 @@ async function tabTo(page: Page, target: Locator, most = 70): Promise<void> {
   }
   throw new Error("The Tab key does not lead there.");
 }
+/** Another app that takes its time, as on a slow line. A tab that is closed in the very moment its page arrives can stay open in Chrome. */
+const slowNeighbours = (page: Page) =>
+  page.context().route(/^http:\/\/pdfkit\.localhost/, async (route) => {
+    await new Promise((next) => setTimeout(next, 700));
+    await route.continue().catch(() => undefined);
+  });
 const serious = async (page: Page) => {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return violations.filter((found) => found.impact === "serious" || found.impact === "critical").map((found) => `${found.id}: ${found.nodes.slice(0, 3).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`).join(" | ")}`);
@@ -403,6 +409,7 @@ test.describe("the editor", () => {
     await expect(slip.getByRole("alert")).toHaveText("Two buttons of “Are you seasick?” stand for the same answer.");
     await shoot(page, "app-editor-problem");
     // Another app gets nothing either, and the reason is given only once.
+    await slowNeighbours(page);
     await page.getByRole("button", { name: "Send to…" }).click();
     const [tab] = await Promise.all([page.waitForEvent("popup"), page.locator(".k-menu").getByRole("button", { name: /Merge, split or rotate it/ }).click()]);
     await expect.poll(() => tab.isClosed()).toBe(true);
@@ -635,6 +642,7 @@ test("fills in a form with the keyboard alone, and keeps it over a reload", asyn
   await expect(toasts(page)).toContainText("3 required boxes are still empty");
   await shoot(page, "app-fill-gaps");
   // Another app gets such a form only when somebody asks for it a second time.
+  await slowNeighbours(page);
   await toasts(page).getByRole("button", { name: "Close" }).first().click();
   for (const isSent of [false, true]) {
     await page.getByRole("button", { name: "Send to…" }).click();
@@ -899,6 +907,14 @@ test.describe("on a phone", () => {
         .map(({ name, box }) => `${name} ${box.width >= 44 && box.height >= 40 ? "large" : `${Math.round(box.width)}x${Math.round(box.height)}`}`),
     );
     expect(seen).toEqual(["FormForge large", "Language large", "Toggle theme large", "Menu large", "All Loadout apps large"]);
+    // The smallest phones show the whole name as well.
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      expect(await page.locator(".brand").evaluate((name) => name.scrollWidth - name.clientWidth), `the name at ${width}`).toBeLessThanOrEqual(0);
+      expect(await overflow(page)).toEqual([]);
+    }
+    await shoot(page, "app-phone-small");
+    await page.setViewportSize(sizes.phone);
     await page.getByRole("button", { name: "Menu" }).tap();
     const rows = page.locator("#page-menu a");
     await expect(rows).toHaveText(["Editor", "Fill in", "Collect", "How it works", "FAQ", "Classic design"]);
