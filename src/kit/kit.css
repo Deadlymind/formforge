@@ -37,6 +37,18 @@
 :where(html[lang="ja"]) :where(h1, h2, h3, h4) {
   word-break: auto-phrase;
 }
+/* Beside long words a drawing keeps its size, and the words take another line. */
+:where(button, a, summary, label, p, li, h2, h3, h4, [role="tab"], [role="menuitem"]) > :where(svg) {
+  flex-shrink: 0;
+}
+/* A headline outside English on a small phone, as large as its longest word allows: see whole.ts. */
+[data-fit] {
+  font-size: var(--fit) !important;
+}
+html[data-whole] :is(h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 *) {
+  overflow-wrap: normal !important;
+  hyphens: manual !important;
+}
 /* The words of the visitor's language are on their way, for 800 ms at most: see early.ts. */
 html[data-arriving] body {
   opacity: 0;

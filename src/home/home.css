@@ -666,6 +666,10 @@
   .order-back > .order-ticks {
     grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   }
+  /* Longer words need the whole line. */
+  html:not([lang="en"]) .order-ticks {
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  }
   .order-back > .cell:last-child {
     grid-column: 1;
   }

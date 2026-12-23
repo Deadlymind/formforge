@@ -13,6 +13,7 @@ import { matches, printed, type Stroke } from "./keys";
 import { Notes } from "./notes";
 import { fileName, readableSize } from "./save";
 import { find } from "./search";
+import { sizeFor } from "./whole";
 
 const stroke = (key: string, held: Partial<Stroke> = {}): Stroke => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...held });
 
@@ -616,6 +617,24 @@ describe("the saves of the classic design", () => {
     const texts = Array.from({ length: 20_000 }, (_, index) => `{"id":${index},"name":"Palette"}`);
     expect(new Set(texts.map(markOf)).size).toBe(texts.length);
     expect(markOf("שלום 👋")).toBe(markOf("שלום 👋"));
+  });
+});
+
+describe("a headline as large as its longest word allows", () => {
+  it("keeps its size where every word fits", () => {
+    expect(sizeFor(44, 288, 288)).toBe(44);
+    expect(sizeFor(44, 288, 288.4)).toBe(44);
+    expect(sizeFor(44, 0, 300)).toBe(44);
+  });
+  it("shrinks until the longest word fits, never more than a hair too far", () => {
+    for (const [size, room, width] of [[44, 288, 301], [42, 328, 471], [31.5, 200, 233]]) {
+      const next = sizeFor(size, room, width);
+      expect((width * next) / size).toBeLessThanOrEqual(room);
+      expect((width * (next + 0.11)) / size).toBeGreaterThan(room);
+    }
+  });
+  it("stays readable: beyond that a word has to break after all", () => {
+    expect(sizeFor(40, 100, 1000)).toBe(22);
   });
 });
 

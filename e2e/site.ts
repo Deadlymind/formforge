@@ -66,6 +66,30 @@ export async function settle(page: Page, extra = 250): Promise<void> {
   await page.waitForTimeout(extra);
 }
 
+/** Waits until the words on the page have stopped changing and their typeface is there, for instance after another language was chosen. */
+export async function calm(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const end = () => {
+          watcher.disconnect();
+          done();
+        };
+        let timer = setTimeout(end, 120);
+        const watcher = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(end, 120);
+        });
+        watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+        setTimeout(end, 1000);
+      }).then(async () => {
+        // The letters of another script are only fetched when the first of them is drawn.
+        document.body.getBoundingClientRect();
+        await document.fonts.ready;
+      }),
+  );
+}
+
 /**
  * Buttons, links and fields that something else lies over, so that a click there does nothing.
  * Often it is a layer nobody sees. Each one is scrolled to the middle first, as a person would do.
@@ -146,9 +170,9 @@ export async function overflow(page: Page): Promise<string[]> {
 }
 
 /**
- * Words on buttons, links, tabs, labels and small headings that are torn in two, because a longer language needs more
- * room than English. The browser of these tests has not learned to hyphenate, others set a hyphen there: fine in a
- * large headline, which is left out here, but not on a button. Japanese and Chinese may break between signs.
+ * Words on buttons, links, tabs, labels and headlines that are torn in two, because a longer language needs more room
+ * than English. The browser of these tests has not learned to hyphenate, and neither have most phones. A headline
+ * outside English becomes smaller until its longest word fits: see kit/whole.ts. Japanese and Chinese may break between signs.
  */
 export async function torn(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -163,7 +187,6 @@ export async function torn(page: Page): Promise<string[]> {
       // Words for screen readers only stand in a box of one pixel.
       const box = holder.getBoundingClientRect();
       if (getComputedStyle(holder).display !== "inline" && (box.width <= 2 || box.height <= 2)) continue;
-      if (control.matches("h1, h2, h3, h4") && Number.parseFloat(getComputedStyle(holder).fontSize) > 20) continue;
       const own = holder.closest("[data-user-content], [translate=no]:not(html)");
       for (const word of text.data.matchAll(/[\p{L}\p{M}\p{N}]{2,}/gu)) {
         // Names of files and the like may break anywhere, a number may not.
