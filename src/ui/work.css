@@ -360,3 +360,29 @@ body:has(.desk-note) {
     --k-toast-bottom: calc(182px + env(safe-area-inset-bottom));
   }
 }
+
+/* Small phones: words such as “заполнения” or “Preenchível” stay whole, and take the room of their neighbours. */
+@media (max-width: 400px) {
+  .work-switch > button {
+    flex: 1 1 auto;
+    min-width: min-content;
+    padding-inline: 6px;
+    font-size: 0.875rem;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+  .work-main > .btn {
+    min-width: min-content;
+    padding-inline: 10px;
+    font-size: 0.9375rem;
+    line-height: 1.15;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+}
+@media (max-width: 350px) {
+  .work-switch > button {
+    padding-inline: 4px;
+    font-size: 0.8125rem;
+  }
+}

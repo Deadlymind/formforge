@@ -977,3 +977,31 @@
     font-size: 0.94rem;
   }
 }
+
+/* Small phones: see the end of work.css. The big button and the tabs share one row. */
+@media (max-width: 400px) {
+  .work-build .work-main {
+    grid-template-columns: auto minmax(min-content, 1fr);
+  }
+  .work-build .work-main > .btn {
+    padding-inline: 8px;
+    font-size: 0.875rem;
+  }
+  .work-tabs {
+    grid-template-columns: repeat(3, minmax(min-content, auto));
+  }
+  .work-tabs button {
+    padding-inline: 5px;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+}
+@media (max-width: 350px) {
+  .work-build .work-main > .btn {
+    padding-inline: 5px;
+    font-size: 0.8125rem;
+  }
+  .work-build .work-main > .btn svg {
+    display: none;
+  }
+}
