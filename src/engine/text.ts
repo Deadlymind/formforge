@@ -133,7 +133,7 @@ export function settle(text: string, wanted: number, { width, height, multiline,
   return { size: Math.max(smallest, size), lines: [line], cells, whole: size > smallest - 0.01 };
 }
 
-export type PaintJob = { lines: string[]; size: number; width: number; height: number; color: string; typeface: Typeface; bold?: boolean; align: Align; /** One letter in each of so many boxes. */ cells?: number; middle?: boolean };
+export type PaintJob = { lines: string[]; size: number; width: number; height: number; color: string; typeface: Typeface; bold?: boolean; slanted?: boolean; align: Align; /** One letter in each of so many boxes. */ cells?: number; middle?: boolean };
 /** Draws text as a picture with transparent paper, exactly `width` by `height` points large. */
 export type Painter = (job: PaintJob) => Promise<Uint8Array>;
 /** What the engine needs from the outside to write letters that PDF readers have no font for. */

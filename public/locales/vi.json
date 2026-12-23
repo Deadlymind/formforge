@@ -138,7 +138,7 @@
   "The page dimensions or rotation are unsupported.": "Kích thước hoặc góc xoay của trang không được hỗ trợ.",
   "This PDF contains signature fields. Use an unsigned copy without signature fields to avoid invalidating a signature.": "Tệp PDF này có các trường chữ ký. Để tránh làm mất hiệu lực của chữ ký, hãy dùng bản sao chưa ký và không có trường chữ ký.",
   "This browser remembers your language and theme. Clear site data to remove saved preferences and local drafts.": "Trình duyệt ghi nhớ ngôn ngữ và giao diện. Xóa dữ liệu trang web để bỏ tùy chọn và bản nháp cục bộ.",
-  "Toggle theme": "Đổi giao diện",
+  "Toggle theme": "Đổi chế độ sáng tối",
   "Tooltip": "Chú thích khi di chuột",
   "Top": "Từ trên",
   "Try again": "Thử lại",

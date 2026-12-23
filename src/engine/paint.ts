@@ -10,7 +10,7 @@ export const stacks: Record<Typeface, string> = {
   Times: '"Times New Roman", "Liberation Serif", Times, "Loadout Script", serif',
   Courier: '"Courier New", "Liberation Mono", Courier, "Loadout Script", monospace',
 };
-const fontOf = (size: number, typeface: Typeface, bold = false) => `${bold ? 700 : 400} ${size}px ${stacks[typeface]}`;
+const fontOf = (size: number, typeface: Typeface, bold = false, slanted = false) => `${slanted ? "italic " : ""}${bold ? 700 : 400} ${size}px ${stacks[typeface]}`;
 
 let sheet: CanvasRenderingContext2D | null | undefined;
 const known = new Map<string, number>();
@@ -29,7 +29,7 @@ const measure: Measure = (text, size, typeface = "Helvetica", bold = false) => {
   return width * size;
 };
 
-const paint: Painter = async ({ lines, size, width, height, color, typeface, bold, align, cells, middle }) => {
+const paint: Painter = async ({ lines, size, width, height, color, typeface, bold, slanted, align, cells, middle }) => {
   const canvas = document.createElement("canvas");
   // Sharp enough for print: about 300 dots per inch, less for very large pictures.
   const scale = clamp(4000 / Math.max(width, height, 1), 0.5, 4);
@@ -37,7 +37,7 @@ const paint: Painter = async ({ lines, size, width, height, color, typeface, bol
   canvas.height = Math.max(1, Math.ceil(height * scale));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("No canvas");
-  const font = fontOf(size, typeface, bold);
+  const font = fontOf(size, typeface, bold, slanted);
   // The script may need a font of this site that is not there yet.
   await document.fonts.load(font, lines.join("")).catch(() => []);
   context.scale(canvas.width / width, canvas.height / height);

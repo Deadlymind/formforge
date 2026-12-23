@@ -5,6 +5,7 @@ import { fillPdf } from "./fill";
 import { type Control, display, type Kind, plain } from "./model";
 import { inspect, isSignedOver, loadPdf, readForm } from "./read";
 import { drawn } from "./testing";
+import { measureText, type PaintJob, type Pen } from "./text";
 import { buildPdf } from "./write";
 
 /** Pages from other programs: turned, cropped, and with a corner that is not at 0. */
@@ -87,6 +88,23 @@ it("makes a long answer smaller instead of cutting it off", async () => {
   expect(fields.find((one) => one.name === "Name")?.size).toBe(11);
   const again = readForm(await loadPdf(await fillPdf(bytes, { answers: { Name: ["Ida"] } }))).fields;
   expect(again.find((one) => one.name === "Name")?.dict.lookup(PDFName.of("DA"), PDFString).decodeText()).toMatch(/ 11 Tf$/);
+});
+
+it("puts a typed signature in the same place, whatever its letters", async () => {
+  // Letters beyond Western Europe are painted. This stand-in fills its whole picture with ink.
+  const ink = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAANSURBVAiZYxCRj/kPAAJpAY/ZTM/LAAAAAElFTkSuQmCC"), (letter) => letter.charCodeAt(0));
+  const asked: PaintJob[] = [];
+  const pen: Pen = { measure: measureText, paint: (job) => Promise.resolve(ink).finally(() => asked.push(job)) };
+  const box = field("Signature", "Signature", 8, { h: 8 });
+  for (const kind of sheets) {
+    const blank = await buildPdf(await sheet(kind), [box]);
+    const start = async (typed: string) => (await drawn(await fillPdf(blank, { answers: {}, signatures: { Signature: { typed } }, pen }))).reach(box)?.x ?? 0;
+    const [written, painted] = [await start("Ida Quill"), await start("Łucja Żak")];
+    // It does not stick to the frame.
+    expect(written, `turned by ${kind.turn}`).toBeGreaterThan(box.x + 1.5);
+    expect(Math.abs(painted - written), `turned by ${kind.turn}`).toBeLessThan(0.7);
+  }
+  expect(asked[0]).toMatchObject({ lines: ["Łucja Żak"], bold: true, slanted: true });
 });
 
 describe("answers and names stand where they belong, whatever the page itself leaves behind", () => {

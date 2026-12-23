@@ -60,16 +60,18 @@ export async function drawSignature(doc: PDFDocument, page: PDFPage, g: Geometry
   }
   const text = signature.typed.trim();
   if (!text) return;
+  const start = box.x + box.w * 0.04;
   if (isWestern(text)) {
     const font = await doc.embedFont(StandardFonts.CourierBoldOblique);
     const size = Math.min(22, box.h * 0.6, (box.w * 0.92) / font.widthOfTextAtSize(text, 1));
-    page.drawText(text, { ...userPoint(box.x + box.w * 0.04, box.y + box.h / 2 + size * 0.28, g), size, font, color: penInk, rotate: degrees(g.rotation) });
+    page.drawText(text, { ...userPoint(start, box.y + box.h / 2 + size * 0.28, g), size, font, color: penInk, rotate: degrees(g.rotation) });
     return;
   }
   const size = Math.min(22, box.h * 0.6, (box.w * 0.92) / pen.measure(text, 1, "Courier", true));
-  const picture = await doc.embedPng(await pen.paint({ lines: [text], size, width: box.w, height: box.h, color: hex(penInk), typeface: "Courier", bold: true, align: "left", middle: true }));
-  page.drawImage(picture, { ...userPoint(box.x, box.y + box.h, g), width: box.w, height: box.h, rotate: degrees(g.rotation) });
-  unseen?.write(page, text, { ...userPoint(box.x, box.y + box.h / 2 + size * 0.36, g), width: pen.measure(text, size, "Courier", true), size, turn: g.rotation });
+  const width = box.w * 0.96;
+  const picture = await doc.embedPng(await pen.paint({ lines: [text], size, width, height: box.h, color: hex(penInk), typeface: "Courier", bold: true, slanted: true, align: "left", middle: true }));
+  page.drawImage(picture, { ...userPoint(start, box.y + box.h, g), width, height: box.h, rotate: degrees(g.rotation) });
+  unseen?.write(page, text, { ...userPoint(start, box.y + box.h / 2 + size * 0.36, g), width: pen.measure(text, size, "Courier", true), size, turn: g.rotation });
 }
 
 /** The picture a widget shows right now. */
