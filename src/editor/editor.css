@@ -688,6 +688,15 @@
 .slip-row.slip-pair > .btn:hover {
   background: var(--ground-deep);
 }
+/* "Дублировать" and "Удалить" share the line as their words need it. */
+html:not([lang="en"]) .slip-pair:has(> .btn) {
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+}
+html:not([lang="en"]) .slip-row.slip-pair > .btn {
+  padding-inline: 8px;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
 .slip .slip-delete {
   color: var(--stamp);
 }
