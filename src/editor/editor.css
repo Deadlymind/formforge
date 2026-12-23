@@ -1005,3 +1005,25 @@
     display: none;
   }
 }
+
+/* "Build" and "Fill in" have up to nine letters in other languages. On a phone the two words stand there whole, without
+   their pictures, and the name of the file gives way. */
+@media (max-width: 480px) {
+  html:not([lang="en"]) .work-build .work-switch {
+    flex: 1 0 auto;
+    min-width: 50%;
+  }
+  html:not([lang="en"]) .work-build .work-switch > button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: 10px;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+  html:not([lang="en"]) .work-build .work-switch svg {
+    display: none;
+  }
+  html:not([lang="en"]) .work-build .work-bar .file-cell {
+    min-width: 34%;
+  }
+}

@@ -635,6 +635,8 @@ describe("a headline as large as its longest word allows", () => {
   });
   it("stays readable: beyond that a word has to break after all", () => {
     expect(sizeFor(40, 100, 1000)).toBe(22);
+    expect(sizeFor(30, 100, 1000, 40)).toBe(22);
+    expect(sizeFor(72, 100, 1000)).toBe(24);
   });
 });
 
