@@ -334,3 +334,21 @@
     }
   }
 }
+
+/* Long words in the tiles stay whole: the two columns share the room as the words need it. */
+html:not([lang="en"]) .ff .bench-duo:has(> .btn) {
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  gap: 8px;
+}
+html:not([lang="en"]) .ff .bench-duo > .btn {
+  gap: 6px;
+  padding-inline: 8px;
+  min-width: min-content;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+@media (max-width: 345px) {
+  html:not([lang="en"]) .ff .bench-duo > .btn {
+    font-size: 12.5px;
+  }
+}
