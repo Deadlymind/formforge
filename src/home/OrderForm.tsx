@@ -95,7 +95,7 @@ export function OrderForm({ order, composed, change, attach, onMade }: Props) {
   useEffect(() => {
     if (!result.current) return;
     // Everything above the window counts as seen, or a jump to the end of the page would go unnoticed.
-    const watcher = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.12, rootMargin: "100000px 0px 0px 0px" });
+    const watcher = new IntersectionObserver((entries) => setInView(entries[entries.length - 1].isIntersecting), { threshold: 0.12, rootMargin: "100000px 0px 0px 0px" });
     watcher.observe(result.current);
     return () => watcher.disconnect();
   }, []);

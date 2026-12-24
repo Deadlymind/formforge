@@ -3,7 +3,7 @@ import type { Cell } from "@/engine/table";
 import { t } from "@/i18n";
 
 /** How much room a text asks for in a table that has little of it. */
-export const lengthOf = (text: string) => (text.length < 14 ? "short" : text.length > 60 ? "long" : text.length > 24 ? "line" : undefined);
+export const lengthOf = (text: string) => (text.length < 17 ? "short" : text.length > 60 ? "long" : text.length > 24 ? "line" : undefined);
 
 /** Without a cell the place stays white: nobody has read its form yet. */
 export function Answer({ cell }: { cell?: Cell }) {

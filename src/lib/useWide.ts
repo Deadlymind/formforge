@@ -20,8 +20,9 @@ export function useNear(ref: RefObject<HTMLElement | null>, margin = "400px"): b
     const element = ref.current;
     if (!element || near) return;
     const watcher = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) setNear(true);
+      (entries) => {
+        // While a page starts, several reports can arrive at once: any of them counts.
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
       },
       { rootMargin: margin },
     );
