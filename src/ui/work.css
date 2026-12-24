@@ -361,6 +361,17 @@ body:has(.desk-note) {
   }
 }
 
+/* Beside "Enregistrer le formulaire rempli" a phone has no room for more words: what is filled in stands above the button. */
+@media (max-width: 560px) {
+  html:not([lang="en"]) .work-main:has(> .work-progress) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  html:not([lang="en"]) .work-main > .work-progress {
+    text-align: center;
+  }
+}
+
 /* Small phones: words such as “заполнения” or “Preenchível” stay whole, and take the room of their neighbours. */
 @media (max-width: 400px) {
   .work-switch > button {

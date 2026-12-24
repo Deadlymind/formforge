@@ -206,9 +206,11 @@ main:focus {
 }
 
 /* Pages that are tools fill the window. Their footer is a slim last row. */
+/* The hidden names of the pages in the header must not make the desk wider than the window. */
 .frame-tool {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100dvh;
 }
 .frame-tool .foot {
